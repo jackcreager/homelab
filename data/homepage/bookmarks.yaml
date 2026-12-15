@@ -1,5 +1,8 @@
 ---
 - Documentation:
+    - Homelab GitHub:
+        - abbr: GH
+          href: https://github.com/jackcreager/homelab
     - Home Assistant Docs:
         - abbr: HA
           href: https://www.home-assistant.io/docs/

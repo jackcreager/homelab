@@ -33,10 +33,11 @@
 #   - jellyseerr     (1 container)  — Family media request portal for Jellyfin (:5055)
 #
 # Quick start:
-#   1. Run `python3 setup.py` (macOS/Linux) or `python setup.py` (Windows)
-#      — Configures .env, lets you pick optional apps, starts stack & wires proxies!
-#   2. Toggle optional apps anytime with `python3 setup.py --apps`
-#   3. Open Homepage at http://<HOST_IP>:3000 (or http://home.home.lan)
+#   - Fresh Ubuntu/Debian NUC over SSH:
+#       curl -fsSL https://raw.githubusercontent.com/jackcreager/homelab/main/bootstrap.sh | bash -s -- --web
+#   - Local Web UI:  python3 setup.py --web  (opens http://127.0.0.1:8765)
+#   - Terminal UI:   python3 setup.py        (or toggle add-ons: python3 setup.py --apps)
+#   - Dashboard:     http://<HOST_IP>:3000   (or http://home.home.lan)
 # =============================================================================
 
 name: smart-home-box
