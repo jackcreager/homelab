@@ -1,0 +1,1120 @@
+# =============================================================================
+# Smart Home Box — All-in-One Pre-Wired Docker Desktop / Docker Compose Stack
+# =============================================================================
+# Core services (always start — 17 containers on 172.30.0.0/24 "smarthome"):
+#   1.  Portainer CE          — Docker container, image & stack GUI
+#   2.  Nginx Proxy Manager   — Nginx reverse proxy + SSL UI (pre-wired via setup.py)
+#   3.  Uptime Kuma v2        — Service, TCP & uptime availability monitoring
+#   4.  Pi-hole v6            — Network-wide DNS ad-blocker + pre-wired *.home.lan DNS
+#   5.  Homepage              — Auto-discovering dashboard + live widgets & stats
+#   6.  Home Assistant        — Smart home hub (pre-configured for Nginx & Tailscale)
+#   7.  Jellyfin              — Media server (movies, TV, & Live TV via Rebel IPTV)
+#   8.  Rebel IPTV            — Self-hosted Live TV M3U/XMLTV/HDHomeRun server
+#   9.  Tailscale             — Private Mesh VPN & Subnet Router (+ optional Exit Node)
+#   10. RustDesk ID (hbbs)    — Self-hosted RustDesk rendezvous server (encrypted-only)
+#   11. RustDesk Relay (hbbr) — Self-hosted RustDesk relay server (encrypted-only)
+#   12. Beszel Hub            — Lightweight CPU, RAM, disk, temp & container telemetry
+#   13. Beszel Agent          — Local host & Docker metrics collector (Unix socket)
+#   14. Dozzle                — Real-time read-only browser log viewer for Docker
+#   15. FileBrowser           — Web file manager for uploading/managing MEDIA_PATH
+#   16. Stirling-PDF          — Private local PDF toolkit (merge, split, OCR, sign)
+#   17. Diun                  — Docker image update notifier (watches all containers)
+#
+# Optional add-on profiles (OFF by default — toggle via `python3 setup.py --apps`
+# or `COMPOSE_PROFILES=` in .env; once enabled, toggle on/off anytime in Portainer):
+#   - immich         (4 containers) — Private Google Photos replacement (:2283)
+#   - vaultwarden    (1 container)  — Self-hosted Bitwarden password manager (:8222)
+#   - mealie         (1 container)  — Recipe manager & meal planner (:9925)
+#   - paperless      (2 containers) — Document OCR & searchable PDF archive (:8010)
+#   - zigbee         (2 containers) — Mosquitto MQTT + Zigbee2MQTT bridge (:8081)
+#   - frigate        (1+1 cont.)    — Local AI camera NVR + Mosquitto (:5000 / :8971)
+#   - scrypted       (1 container)  — HomeKit / Google Home camera bridge (:10443)
+#   - audiobookshelf (1 container)  — Audiobooks & podcasts server (:13378)
+#   - jellyseerr     (1 container)  — Family media request portal for Jellyfin (:5055)
+#
+# Quick start:
+#   1. Run `python3 setup.py` (macOS/Linux) or `python setup.py` (Windows)
+#      — Configures .env, lets you pick optional apps, starts stack & wires proxies!
+#   2. Toggle optional apps anytime with `python3 setup.py --apps`
+#   3. Open Homepage at http://<HOST_IP>:3000 (or http://home.home.lan)
+# =============================================================================
+
+name: smart-home-box
+
+# Shared log rotation so 24/7 container logs never fill up your smart home box disk
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+networks:
+  smarthome:
+    name: smarthome
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+services:
+  # ---------------------------------------------------------------------------
+  # 1. Portainer CE — Visual Docker Management (Containers, Images, Volumes)
+  #    Direct: https://<HOST_IP>:9443 (or http://<HOST_IP>:9000)
+  #    Proxy:  http://portainer.<LOCAL_DOMAIN>
+  # ---------------------------------------------------------------------------
+  portainer:
+    image: portainer/portainer-ce:lts
+    container_name: portainer
+    restart: unless-stopped
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "9443:9443" # HTTPS Web UI (internal port 9000 is still reachable by Nginx Proxy Manager)
+      # - "9000:9000" # Optional: uncomment for direct unencrypted HTTP Web UI
+      # - "8000:8000" # Optional: uncomment only if using remote Portainer Edge Agents
+    environment:
+      - TZ=${TZ:-America/Chicago}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./data/portainer:/data
+    networks:
+      - smarthome
+    labels:
+      - homepage.group=Infrastructure
+      - homepage.name=Portainer
+      - homepage.icon=portainer.png
+      - homepage.href=https://${HOST_IP:-127.0.0.1}:9443
+      - homepage.description=Docker container & image manager
+      - homepage.server=my-docker
+      - homepage.container=portainer
+      - homepage.showStats=true
+      # Optional live API widget (uncomment after creating an API key in Portainer -> My Account -> Access tokens):
+      # - homepage.widget.type=portainer
+      # - homepage.widget.url=http://portainer:9000
+      # - homepage.widget.env=1
+      # - homepage.widget.key=${PORTAINER_API_KEY}
+
+  # ---------------------------------------------------------------------------
+  # 2. Nginx Proxy Manager — Nginx Reverse Proxy & SSL Manager
+  #    Admin UI: http://<HOST_IP>:81  |  Proxy: http://proxy.<LOCAL_DOMAIN>
+  #    Default login: admin@example.com / changeme (change on first login)
+  # ---------------------------------------------------------------------------
+  nginx-proxy-manager:
+    image: jc21/nginx-proxy-manager:latest
+    container_name: nginx-proxy-manager
+    restart: unless-stopped
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:81/api/ >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    ports:
+      - "80:80"   # HTTP reverse proxy
+      - "443:443" # HTTPS reverse proxy
+      - "81:81"   # Admin Web UI
+    environment:
+      - TZ=${TZ:-America/Chicago}
+    volumes:
+      - ./data/nginx-proxy-manager/data:/data
+      - ./data/nginx-proxy-manager/letsencrypt:/etc/letsencrypt
+    networks:
+      smarthome:
+        ipv4_address: 172.30.0.100
+    labels:
+      - homepage.group=Infrastructure
+      - homepage.name=Nginx Proxy Manager
+      - homepage.icon=nginx-proxy-manager.png
+      - homepage.href=http://${HOST_IP:-127.0.0.1}:81
+      - homepage.description=Reverse proxy & SSL certificates
+      - homepage.server=my-docker
+      - homepage.container=nginx-proxy-manager
+      - homepage.showStats=true
+      # Pre-wired live NPM widget (uses NPM_EMAIL & NPM_PASSWORD from .env):
+      - homepage.widget.type=npm
+      - homepage.widget.url=http://nginx-proxy-manager:81
+      - homepage.widget.username=${NPM_EMAIL:-admin@example.com}
+      - homepage.widget.password=${NPM_PASSWORD:-changeme}
+
+  # ---------------------------------------------------------------------------
+  # 3. Uptime Kuma v2 — Uptime & Container Health Monitoring
+  #    Direct: http://<HOST_IP>:3001  |  Proxy: http://uptime.<LOCAL_DOMAIN>
+  # ---------------------------------------------------------------------------
+  uptime-kuma:
+    image: louislam/uptime-kuma:2
+    container_name: uptime-kuma
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      - "3001:3001"
+    environment:
+      - TZ=${TZ:-America/Chicago}
+    volumes:
+      - ./data/uptime-kuma:/app/data
+      - /var/run/docker.sock:/var/run/docker.sock:ro # Enables Docker container health monitors
+    networks:
+      - smarthome
+    labels:
+      - homepage.group=Infrastructure
+      - homepage.name=Uptime Kuma
+      - homepage.icon=uptime-kuma.png
+      - homepage.href=http://${HOST_IP:-127.0.0.1}:3001
+      - homepage.description=Service & container status monitor
+      - homepage.server=my-docker
+      - homepage.container=uptime-kuma
+      - homepage.showStats=true
+      # Optional live status widget (uncomment after creating a Status Page in Uptime Kuma with slug "smarthome"):
+      # - homepage.widget.type=uptimekuma
+      # - homepage.widget.url=http://uptime-kuma:3001
+      # - homepage.widget.slug=${UPTIME_KUMA_SLUG:-smarthome}
+
+  # ---------------------------------------------------------------------------
+  # 4. Pi-hole v6 — Network-Wide Ad Blocker & Pre-Wired Local DNS
+  #    DNS:    port 53 (TCP/UDP)
+  #    Direct: http://<HOST_IP>:8053/admin  |  Proxy: http://pihole.<LOCAL_DOMAIN>/admin
+  # ---------------------------------------------------------------------------
+  pihole:
+    image: pihole/pihole:latest
+    container_name: pihole
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      - "53:53/tcp"
+      - "53:53/udp"
+      - "8053:80/tcp" # Mapped off host port 80 so Nginx Proxy Manager owns 80/443
+      # - "67:67/udp" # Uncomment only if using Pi-hole as your DHCP server
+    environment:
+      - TZ=${TZ:-America/Chicago}
+      - FTLCONF_webserver_api_password=${PIHOLE_PASSWORD:-changeme-pihole-password}
+      - FTLCONF_dns_listeningMode=ALL
+      - FTLCONF_dns_upstreams=${PIHOLE_UPSTREAM_DNS:-1.1.1.1;9.9.9.9}
+      - FTLCONF_dns_dnssec=${PIHOLE_DNSSEC:-true}
+      # Pre-wired Local DNS records for all core & optional services (resolve *.home.lan -> HOST_IP):
+      - FTLCONF_dns_hosts=${HOST_IP:-127.0.0.1} home.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} ha.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} jellyfin.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} iptv.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} pihole.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} uptime.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} portainer.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} proxy.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} rustdesk.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} metrics.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} logs.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} files.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} pdf.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} photos.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} vault.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} recipes.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} docs.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} zigbee.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} cameras.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} scrypted.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} books.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} requests.${LOCAL_DOMAIN:-home.lan}
+    volumes:
+      - ./data/pihole/etc-pihole:/etc/pihole
+    cap_add:
+      - NET_ADMIN
+    networks:
+      smarthome:
+        ipv4_address: 172.30.0.53
+    labels:
+      - homepage.group=Infrastructure
+      - homepage.name=Pi-hole
+      - homepage.icon=pi-hole.png
+      - homepage.href=http://${HOST_IP:-127.0.0.1}:8053/admin
+      - homepage.description=DNS ad-blocker & local DNS
+      - homepage.server=my-docker
+      - homepage.container=pihole
+      - homepage.showStats=true
+      # Pre-wired live Pi-hole v6 widget (works out of the box!):
+      - homepage.widget.type=pihole
+      - homepage.widget.url=http://pihole:80
+      - homepage.widget.version=6
+      - homepage.widget.key=${PIHOLE_PASSWORD:-changeme-pihole-password}
+
+  # ---------------------------------------------------------------------------
+  # 5. Homepage — Smart Home Dashboard & Link Manager
+  #    Direct: http://<HOST_IP>:3000  |  Proxy: http://home.<LOCAL_DOMAIN>
+  # ---------------------------------------------------------------------------
+  homepage:
+    image: ghcr.io/gethomepage/homepage:latest
+    container_name: homepage
+    restart: unless-stopped
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/healthcheck >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    ports:
+      - "3000:3000"
+    environment:
+      - TZ=${TZ:-America/Chicago}
+      - HOMEPAGE_ALLOWED_HOSTS=${HOMEPAGE_ALLOWED_HOSTS:-*}
+    volumes:
+      - ./data/homepage:/app/config
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - smarthome
+
+  # ---------------------------------------------------------------------------
+  # 6. Home Assistant — Smart Home Automation Hub
+  #    Direct: http://<HOST_IP>:8123  |  Proxy: http://ha.<LOCAL_DOMAIN>
+  #    Pre-configured in ./data/homeassistant/configuration.yaml to trust Nginx Proxy Manager!
+  # ---------------------------------------------------------------------------
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:stable
+    container_name: homeassistant
+    restart: unless-stopped
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8123/manifest.json >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    # Bridge networking works identically on Docker Desktop (macOS/Windows) and Linux,
+    # and connects cleanly with Nginx Proxy Manager (homeassistant:8123) & Uptime Kuma.
+    #
+    # LINUX SMART HOME BOX TIP:
+    # For local LAN mDNS/UPnP/Matter/HomeKit discovery on Linux:
+    #   1. Uncomment `network_mode: host` below
+    #   2. Comment out `ports:` and `networks:` below
+    # network_mode: host
+    ports:
+      - "8123:8123"
+    environment:
+      - TZ=${TZ:-America/Chicago}
+    volumes:
+      - ./data/homeassistant:/config
+      - ./user-guide.html:/config/www/user-guide.html:ro # Serves User Guide at /local/user-guide.html
+      # - /etc/localtime:/etc/localtime:ro # Optional on Linux
+      # - /run/dbus:/run/dbus:ro           # Optional on Linux for Bluetooth/D-Bus
+    networks:
+      - smarthome
+    labels:
+      - homepage.group=Smart Home
+      - homepage.name=Home Assistant
+      - homepage.icon=home-assistant.png
+      - homepage.href=http://${HOST_IP:-127.0.0.1}:8123
+      - homepage.description=Smart home automation & devices
+      - homepage.server=my-docker
+      - homepage.container=homeassistant
+      - homepage.showStats=true
+      # Optional live HA widget (uncomment after creating a Long-Lived Access Token in HA Profile):
+      # - homepage.widget.type=homeassistant
+      # - homepage.widget.url=http://homeassistant:8123
+      # - homepage.widget.key=${HA_LONG_LIVED_TOKEN}
+
+  # ---------------------------------------------------------------------------
+  # 7. Jellyfin — Media Server (Movies, Shows, Music & Live TV via Rebel IPTV)
+  #    Direct: http://<HOST_IP>:8096  |  Proxy: http://jellyfin.<LOCAL_DOMAIN>
+  # ---------------------------------------------------------------------------
+  jellyfin:
+    image: jellyfin/jellyfin:latest
+    container_name: jellyfin
+    restart: unless-stopped
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8096/health >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    ports:
+      - "8096:8096"     # Web UI & streaming
+      - "7359:7359/udp" # Local client auto-discovery
+    environment:
+      - TZ=${TZ:-America/Chicago}
+      - JELLYFIN_PublishedServerUrl=http://${HOST_IP:-127.0.0.1}:8096
+    volumes:
+      - ./data/jellyfin/config:/config
+      - ./data/jellyfin/cache:/cache
+      - ${MEDIA_PATH:-./media}:/media
+    # LINUX HARDWARE TRANSCODING (Intel QuickSync / AMD VA-API):
+    # devices:
+    #   - /dev/dri:/dev/dri
+    networks:
+      - smarthome
+    labels:
+      - homepage.group=Media
+      - homepage.name=Jellyfin
+      - homepage.icon=jellyfin.png
+      - homepage.href=http://${HOST_IP:-127.0.0.1}:8096
+      - homepage.description=Movies, TV shows & live TV
+      - homepage.server=my-docker
+      - homepage.container=jellyfin
+      - homepage.showStats=true
+      # Optional live Jellyfin widget (uncomment after creating an API key in Dashboard -> API Keys):
+      # - homepage.widget.type=jellyfin
+      # - homepage.widget.url=http://jellyfin:8096
+      # - homepage.widget.key=${JELLYFIN_API_KEY}
+
+  # ---------------------------------------------------------------------------
+  # 8. Rebel IPTV — Live TV / M3U / XMLTV / HDHomeRun Server
+  #    Direct: http://<HOST_IP>:8080  |  Proxy: http://iptv.<LOCAL_DOMAIN>
+  #    Internal URL for Jellyfin Live TV:
+  #      - HDHomeRun Tuner: http://iptv:8080
+  #      - M3U Playlist:    http://iptv:8080/playlist
+  #      - XMLTV Guide:     http://iptv:8080/epg.xml
+  # ---------------------------------------------------------------------------
+  rebel-iptv:
+    image: rebeliptv/iptv:latest
+    container_name: rebel-iptv
+    hostname: iptv
+    restart: unless-stopped
+    logging: *default-logging
+    stop_grace_period: 30s
+    ports:
+      - "8080:8080"
+    environment:
+      - TZ=${TZ:-America/Chicago}
+      # - HEADLESS=true # Uncomment on headless Linux servers
+    volumes:
+      - ./data/rebel-iptv:/app/data
+      - /var/run/docker.sock:/var/run/docker.sock # Enables one-click updates in UI
+    networks:
+      smarthome:
+        aliases:
+          - iptv
+    labels:
+      - homepage.group=Media
+      - homepage.name=Rebel IPTV
+      - homepage.icon=mdi-television-classic
+      - homepage.href=http://${HOST_IP:-127.0.0.1}:8080
+      - homepage.description=Live TV playlists & EPG guide
+      - homepage.server=my-docker
+      - homepage.container=rebel-iptv
+      - homepage.showStats=true
+
+  # ---------------------------------------------------------------------------
+  # 9. Tailscale — Private Mesh VPN & Subnet Router (+ Optional Exit Node)
+  #    Advertises 172.30.0.0/24 (and your LAN subnet via TS_ROUTES in .env) so
+  #    HOST_IP, *.home.lan (via Pi-hole 172.30.0.53), and RustDesk work remotely
+  #    with zero router port forwarding.
+  # ---------------------------------------------------------------------------
+  tailscale:
+    image: tailscale/tailscale:latest
+    container_name: tailscale
+    hostname: ${TS_HOSTNAME:-smart-home-box}
+    restart: unless-stopped
+    logging: *default-logging
+    # Cross-platform bridge mode works on Docker Desktop (macOS/Windows) and Linux.
+    #
+    # LINUX SMART HOME BOX TIP (Direct Host Tailscale IP):
+    # To give the Linux host itself a Tailscale IP directly on its host network:
+    #   1. Uncomment `network_mode: host` below
+    #   2. Comment out `networks:` and `sysctls:` below
+    #   3. Enable IP forwarding on the Linux host:
+    #        echo 'net.ipv4.ip_forward = 1' | sudo tee /etc/sysctl.d/99-tailscale.conf
+    #        sudo sysctl -p /etc/sysctl.d/99-tailscale.conf
+    # network_mode: host
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    sysctls:
+      - net.ipv4.ip_forward=1
+      # - net.ipv6.conf.all.forwarding=1 # Optional if IPv6 is enabled in Docker
+    # Optional direct WireGuard UDP port (leave commented if the host also runs native Tailscale):
+    # ports:
+    #   - "41641:41641/udp"
+    environment:
+      - TZ=${TZ:-America/Chicago}
+      - TS_AUTHKEY=${TS_AUTHKEY:-}
+      - TS_STATE_DIR=/var/lib/tailscale
+      - TS_USERSPACE=false
+      - TS_ROUTES=${TS_ROUTES:-172.30.0.0/24}
+      - TS_ACCEPT_DNS=false # Prevents DNS loops when Pi-hole is your Tailnet nameserver
+      - TS_EXTRA_ARGS=${TS_EXTRA_ARGS:-}
+    volumes:
+      - ./data/tailscale/state:/var/lib/tailscale
+    networks:
+      smarthome:
+        ipv4_address: 172.30.0.250
+    labels:
+      - homepage.group=Remote Access
+      - homepage.name=Tailscale
+      - homepage.icon=tailscale.png
+      - homepage.href=https://login.tailscale.com/admin/machines
+      - homepage.description=Mesh VPN & subnet router
+      - homepage.server=my-docker
+      - homepage.container=tailscale
+      - homepage.showStats=true
+      # Optional live Tailscale device widget (uncomment after adding TS_API_KEY & TS_DEVICE_ID to .env):
+      # - homepage.widget.type=tailscale
+      # - homepage.widget.deviceid=${TS_DEVICE_ID}
+      # - homepage.widget.key=${TS_API_KEY}
+
+  # ---------------------------------------------------------------------------
+  # 10. RustDesk Server (hbbs) — Private ID / Rendezvous Server (Encrypted-Only)
+  #     Private over LAN & Tailscale (no router port forwarding required).
+  #     Client ID Server: <HOST_IP> or rustdesk.<LOCAL_DOMAIN> (or 172.30.0.120 over Tailscale)
+  #     Client Key:       contents of ./data/rustdesk/id_ed25519.pub
+  # ---------------------------------------------------------------------------
+  rustdesk-hbbs:
+    image: rustdesk/rustdesk-server:latest
+    container_name: rustdesk-hbbs
+    command: hbbs -r ${RUSTDESK_RELAY_HOST:-${HOST_IP:-127.0.0.1}}:21117 -k _
+    restart: unless-stopped
+    logging: *default-logging
+    # Bridge networking works identically on Docker Desktop (macOS/Windows) and Linux.
+    #
+    # LINUX SMART HOME BOX TIP (Best direct NAT hole-punching):
+    #   1. Uncomment `network_mode: host` below (and on rustdesk-hbbr)
+    #   2. Comment out `ports:` and `networks:` below
+    # network_mode: host
+    ports:
+      - "21115:21115"     # NAT type test
+      - "21116:21116"     # ID registration & TCP hole punching
+      - "21116:21116/udp" # ID registration & heartbeat
+      # - "21118:21118"   # Optional: RustDesk Pro web client WebSocket
+    environment:
+      - TZ=${TZ:-America/Chicago}
+    volumes:
+      - ./data/rustdesk:/root
+    depends_on:
+      - rustdesk-hbbr
+    networks:
+      smarthome:
+        ipv4_address: 172.30.0.120
+        aliases:
+          - hbbs
+    labels:
+      - homepage.group=Remote Access
+      - homepage.name=RustDesk ID (hbbs)
+      - homepage.icon=rustdesk.png
+      - homepage.description=Remote desktop rendezvous server
+      - homepage.server=my-docker
+      - homepage.container=rustdesk-hbbs
+      - homepage.showStats=true
+
+  # ---------------------------------------------------------------------------
+  # 11. RustDesk Server (hbbr) — Private Relay Server (Encrypted-Only)
+  #     Shares ./data/rustdesk:/root with hbbs so both enforce the same keypair.
+  # ---------------------------------------------------------------------------
+  rustdesk-hbbr:
+    image: rustdesk/rustdesk-server:latest
+    container_name: rustdesk-hbbr
+    command: hbbr -k _
+    restart: unless-stopped
+    logging: *default-logging
+    # LINUX SMART HOME BOX TIP: Uncomment `network_mode: host` & comment `ports:`/`networks:` if hbbs uses host mode.
+    # network_mode: host
+    ports:
+      - "21117:21117" # Relay server
+      # - "21119:21119" # Optional: RustDesk Pro web client relay WebSocket
+    environment:
+      - TZ=${TZ:-America/Chicago}
+    volumes:
+      - ./data/rustdesk:/root
+    networks:
+      smarthome:
+        ipv4_address: 172.30.0.121
+        aliases:
+          - hbbr
+    labels:
+      - homepage.group=Remote Access
+      - homepage.name=RustDesk Relay (hbbr)
+      - homepage.icon=rustdesk.png
+      - homepage.description=Remote desktop encrypted relay
+      - homepage.server=my-docker
+      - homepage.container=rustdesk-hbbr
+      - homepage.showStats=true
+
+  # ---------------------------------------------------------------------------
+  # 12. Beszel Hub — Lightweight Host & Container Telemetry (CPU, RAM, Disk, Temps)
+  #     Direct: http://<HOST_IP>:8090  |  Proxy: http://metrics.<LOCAL_DOMAIN>
+  #     Connects to local beszel-agent over shared Unix socket (/beszel_socket/beszel.sock).
+  # ---------------------------------------------------------------------------
+  beszel:
+    image: henrygd/beszel:latest
+    container_name: beszel
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      - "8090:8090"
+    environment:
+      - TZ=${TZ:-America/Chicago}
+      - APP_URL=http://${HOST_IP:-127.0.0.1}:8090
+    volumes:
+      - ./data/beszel/data:/beszel_data
+      - ./data/beszel/socket:/beszel_socket
+    networks:
+      - smarthome
+    labels:
+      - homepage.group=Infrastructure
+      - homepage.name=Beszel
+      - homepage.icon=beszel.png
+      - homepage.href=http://${HOST_IP:-127.0.0.1}:8090
+      - homepage.description=CPU, RAM, disk & temp telemetry
+      - homepage.server=my-docker
+      - homepage.container=beszel
+      - homepage.showStats=true
+      # Optional live Beszel widget (uncomment after creating account in Beszel :8090):
+      # - homepage.widget.type=beszel
+      # - homepage.widget.url=http://beszel:8090
+      # - homepage.widget.username=${BESZEL_EMAIL}
+      # - homepage.widget.password=${BESZEL_PASSWORD}
+
+  # ---------------------------------------------------------------------------
+  # 13. Beszel Agent — Local Host & Docker Metrics Collector
+  #     In Beszel (:8090) -> Add System -> Host/IP: /beszel_socket/beszel.sock
+  #     Paste the generated KEY (and TOKEN) into .env and run `docker compose up -d`.
+  # ---------------------------------------------------------------------------
+  beszel-agent:
+    image: henrygd/beszel-agent:latest
+    container_name: beszel-agent
+    restart: unless-stopped
+    logging: *default-logging
+    network_mode: host # Officially required to read host network & sensor stats
+    environment:
+      - TZ=${TZ:-America/Chicago}
+      - LISTEN=/beszel_socket/beszel.sock
+      - HUB_URL=http://127.0.0.1:8090
+      - KEY=${BESZEL_KEY:-}
+      - TOKEN=${BESZEL_TOKEN:-}
+    volumes:
+      - ./data/beszel/agent:/var/lib/beszel-agent
+      - ./data/beszel/socket:/beszel_socket
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+  # ---------------------------------------------------------------------------
+  # 14. Dozzle — Instant Real-Time Docker Log Viewer (Read-Only)
+  #     Direct: http://<HOST_IP>:8888  |  Proxy: http://logs.<LOCAL_DOMAIN>
+  # ---------------------------------------------------------------------------
+  dozzle:
+    image: amir20/dozzle:latest
+    container_name: dozzle
+    restart: unless-stopped
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD", "/dozzle", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    ports:
+      - "8888:8080"
+    environment:
+      - TZ=${TZ:-America/Chicago}
+      - DOZZLE_LEVEL=info
+      - DOZZLE_TAILSIZE=300
+      - DOZZLE_NO_ANALYTICS=true
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - smarthome
+    labels:
+      - homepage.group=Infrastructure
+      - homepage.name=Dozzle
+      - homepage.icon=dozzle.png
+      - homepage.href=http://${HOST_IP:-127.0.0.1}:8888
+      - homepage.description=Live Docker container log viewer
+      - homepage.server=my-docker
+      - homepage.container=dozzle
+      - homepage.showStats=true
+
+  # ---------------------------------------------------------------------------
+  # 15. FileBrowser — Web File Manager for MEDIA_PATH (Upload Movies/TV via Browser)
+  #     Direct: http://<HOST_IP>:8085  |  Proxy: http://files.<LOCAL_DOMAIN>
+  #     First-boot password is printed by `setup.py` or `docker logs filebrowser`.
+  # ---------------------------------------------------------------------------
+  filebrowser:
+    image: filebrowser/filebrowser:latest
+    container_name: filebrowser
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      - "8085:80"
+    environment:
+      - TZ=${TZ:-America/Chicago}
+      - FB_ROOT=/srv
+      - FB_DATABASE=/database/filebrowser.db
+      - FB_PORT=80
+      - FB_ADDRESS=0.0.0.0
+    volumes:
+      - ${MEDIA_PATH:-./media}:/srv
+      - ./data/filebrowser/database:/database
+      - ./data/filebrowser/config:/config
+    networks:
+      - smarthome
+    labels:
+      - homepage.group=Tools & Files
+      - homepage.name=FileBrowser
+      - homepage.icon=filebrowser.png
+      - homepage.href=http://${HOST_IP:-127.0.0.1}:8085
+      - homepage.description=Upload & organize Jellyfin media files
+      - homepage.server=my-docker
+      - homepage.container=filebrowser
+      - homepage.showStats=true
+
+  # ---------------------------------------------------------------------------
+  # 16. Stirling-PDF — Private Local PDF Toolkit (Merge, Split, Compress, Sign, OCR)
+  #     Direct: http://<HOST_IP>:8086  |  Proxy: http://pdf.<LOCAL_DOMAIN>
+  #     Java heap & memory capped for smooth operation on an 8 GB RAM NUC.
+  # ---------------------------------------------------------------------------
+  stirling-pdf:
+    image: stirlingtools/stirling-pdf:latest
+    # Tip: Swap to `stirlingtools/stirling-pdf:latest-ultra-lite` if you don't need OCR/Office conversion.
+    container_name: stirling-pdf
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 1536m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/api/v1/info/status >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
+    ports:
+      - "8086:8080"
+    environment:
+      - TZ=${TZ:-America/Chicago}
+      - DOCKER_ENABLE_SECURITY=false # Private on LAN & Tailscale; set true for user logins
+      - UI_APPNAME=Smart Home PDF Tools
+      - JAVA_OPTS=-Xmx768m
+    volumes:
+      - ./data/stirling-pdf/configs:/configs
+      - ./data/stirling-pdf/logs:/logs
+      - ./data/stirling-pdf/customFiles:/customFiles
+      - ./data/stirling-pdf/pipeline:/pipeline
+      - ./data/stirling-pdf/tessdata:/usr/share/tessdata
+    networks:
+      - smarthome
+    labels:
+      - homepage.group=Tools & Files
+      - homepage.name=Stirling-PDF
+      - homepage.icon=stirling-pdf.png
+      - homepage.href=http://${HOST_IP:-127.0.0.1}:8086
+      - homepage.description=Private local PDF merge, split & sign
+      - homepage.server=my-docker
+      - homepage.container=stirling-pdf
+      - homepage.showStats=true
+
+  # ---------------------------------------------------------------------------
+  # 17. Diun — Docker Image Update Notifier (Watches All Containers Daily)
+  #     Checks registries once a day without auto-restarting containers unattended.
+  #     Uncomment a notification provider below (Discord, Ntfy, Gotify, etc.) to get alerts.
+  # ---------------------------------------------------------------------------
+  diun:
+    image: crazymax/diun:latest
+    container_name: diun
+    command: serve
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      - TZ=${TZ:-America/Chicago}
+      - LOG_LEVEL=info
+      - DIUN_WATCH_WORKERS=10
+      - DIUN_WATCH_SCHEDULE=${DIUN_SCHEDULE:-0 8 * * *}
+      - DIUN_WATCH_JITTER=30s
+      - DIUN_PROVIDERS_DOCKER=true
+      - DIUN_PROVIDERS_DOCKER_WATCHBYDEFAULT=true
+      # Optional notification providers (set matching value in .env & uncomment):
+      # - DIUN_NOTIF_DISCORD_WEBHOOKURL=${DIUN_DISCORD_WEBHOOK}
+      # - DIUN_NOTIF_NTFY_ENDPOINT=${DIUN_NTFY_ENDPOINT:-https://ntfy.sh}
+      # - DIUN_NOTIF_NTFY_TOPIC=${DIUN_NTFY_TOPIC}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./data/diun:/data
+    networks:
+      - smarthome
+    labels:
+      - homepage.group=Infrastructure
+      - homepage.name=Diun
+      - homepage.icon=diun.png
+      - homepage.description=Docker image update watcher (daily)
+      - homepage.server=my-docker
+      - homepage.container=diun
+      - homepage.showStats=true
+
+  # ===========================================================================
+  # OPTIONAL ADD-ON PROFILES (OFF BY DEFAULT — 0 MB RAM UNTIL ENABLED)
+  # ===========================================================================
+  # Enable any combination via `python3 setup.py --apps` or `COMPOSE_PROFILES=` in .env.
+  # Example: COMPOSE_PROFILES=vaultwarden,mealie,audiobookshelf
+  # Once enabled, you can also stop/start individual containers anytime in Portainer.
+  # ===========================================================================
+
+  # ---------------------------------------------------------------------------
+  # [Profile: immich] Immich — Self-Hosted Google Photos Replacement
+  #   Direct: http://<HOST_IP>:2283  |  Proxy: http://photos.<LOCAL_DOMAIN>
+  #   Note: Uses ~1.5-2 GB RAM (4 containers). Best on 16 GB RAM if running ML heavily.
+  # ---------------------------------------------------------------------------
+  immich-server:
+    profiles: ["immich"]
+    image: ghcr.io/immich-app/immich-server:${IMMICH_VERSION:-release}
+    container_name: immich-server
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      - "2283:2283"
+    environment:
+      - TZ=${TZ:-America/Chicago}
+      - DB_HOSTNAME=immich-postgres
+      - DB_USERNAME=postgres
+      - DB_DATABASE_NAME=immich
+      - DB_PASSWORD=${IMMICH_DB_PASSWORD:-changeme-immich-db}
+      - REDIS_HOSTNAME=immich-redis
+      - IMMICH_MACHINE_LEARNING_URL=http://immich-machine-learning:3003
+    volumes:
+      - ${IMMICH_UPLOAD_PATH:-./data/immich/library}:/usr/src/app/upload
+    depends_on:
+      - immich-redis
+      - immich-postgres
+    networks:
+      - smarthome
+    labels:
+      - homepage.group=Media
+      - homepage.name=Immich Photos
+      - homepage.icon=immich.png
+      - homepage.href=http://${HOST_IP:-127.0.0.1}:2283
+      - homepage.description=Private photo & video backup
+      - homepage.server=my-docker
+      - homepage.container=immich-server
+      - homepage.showStats=true
+
+  immich-machine-learning:
+    profiles: ["immich"]
+    image: ghcr.io/immich-app/immich-machine-learning:${IMMICH_VERSION:-release}
+    container_name: immich-machine-learning
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      - TZ=${TZ:-America/Chicago}
+    volumes:
+      - ./data/immich/model-cache:/cache
+    networks:
+      - smarthome
+
+  immich-redis:
+    profiles: ["immich"]
+    image: docker.io/valkey/valkey:9-alpine
+    container_name: immich-redis
+    restart: unless-stopped
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks:
+      - smarthome
+
+  immich-postgres:
+    profiles: ["immich"]
+    image: ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0
+    container_name: immich-postgres
+    restart: unless-stopped
+    logging: *default-logging
+    shm_size: 128mb
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_DB=immich
+      - POSTGRES_PASSWORD=${IMMICH_DB_PASSWORD:-changeme-immich-db}
+      - POSTGRES_INITDB_ARGS=--data-checksums
+    volumes:
+      - ./data/immich/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready --username=postgres --dbname=immich || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    networks:
+      - smarthome
+
+  # ---------------------------------------------------------------------------
+  # [Profile: vaultwarden] Vaultwarden — Lightweight Bitwarden Password Manager
+  #   Direct: http://<HOST_IP>:8222  |  Proxy: http://vault.<LOCAL_DOMAIN>
+  #   Note: Browsers require HTTPS (via NPM SSL or Tailscale Serve) to log into Web Vault.
+  # ---------------------------------------------------------------------------
+  vaultwarden:
+    profiles: ["vaultwarden"]
+    image: vaultwarden/server:alpine
+    container_name: vaultwarden
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      - "8222:80"
+    environment:
+      - TZ=${TZ:-America/Chicago}
+      - DOMAIN=https://vault.${LOCAL_DOMAIN:-home.lan}
+      - SIGNUPS_ALLOWED=${VAULTWARDEN_SIGNUPS:-true} # Set false in .env after creating family accounts
+    volumes:
+      - ./data/vaultwarden:/data
+    networks:
+      - smarthome
+    labels:
+      - homepage.group=Tools & Files
+      - homepage.name=Vaultwarden
+      - homepage.icon=vaultwarden.png
+      - homepage.href=http://${HOST_IP:-127.0.0.1}:8222
+      - homepage.description=Private Bitwarden password vault
+      - homepage.server=my-docker
+      - homepage.container=vaultwarden
+      - homepage.showStats=true
+
+  # ---------------------------------------------------------------------------
+  # [Profile: mealie] Mealie — Family Recipe Manager & Meal Planner
+  #   Direct: http://<HOST_IP>:9925  |  Proxy: http://recipes.<LOCAL_DOMAIN>
+  # ---------------------------------------------------------------------------
+  mealie:
+    profiles: ["mealie"]
+    image: ghcr.io/mealie-recipes/mealie:latest
+    container_name: mealie
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      - "9925:9000"
+    environment:
+      - TZ=${TZ:-America/Chicago}
+      - ALLOW_SIGNUP=true
+      - DB_ENGINE=sqlite
+      - BASE_URL=http://${HOST_IP:-127.0.0.1}:9925
+    volumes:
+      - ./data/mealie:/app/data
+    networks:
+      - smarthome
+    labels:
+      - homepage.group=Tools & Files
+      - homepage.name=Mealie
+      - homepage.icon=mealie.png
+      - homepage.href=http://${HOST_IP:-127.0.0.1}:9925
+      - homepage.description=Family recipes & meal planner
+      - homepage.server=my-docker
+      - homepage.container=mealie
+      - homepage.showStats=true
+
+  # ---------------------------------------------------------------------------
+  # [Profile: paperless] Paperless-ngx — Document Scanner, OCR & PDF Archive
+  #   Direct: http://<HOST_IP>:8010  |  Proxy: http://docs.<LOCAL_DOMAIN>
+  #   Drop PDFs/scans into ./data/paperless/consume for automatic OCR & indexing.
+  # ---------------------------------------------------------------------------
+  paperless-redis:
+    profiles: ["paperless"]
+    image: docker.io/valkey/valkey:9-alpine
+    container_name: paperless-redis
+    restart: unless-stopped
+    logging: *default-logging
+    volumes:
+      - ./data/paperless/redis:/data
+    networks:
+      - smarthome
+
+  paperless:
+    profiles: ["paperless"]
+    image: ghcr.io/paperless-ngx/paperless-ngx:latest
+    container_name: paperless
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      - "8010:8000"
+    environment:
+      - TZ=${TZ:-America/Chicago}
+      - PAPERLESS_TIME_ZONE=${TZ:-America/Chicago}
+      - PAPERLESS_REDIS=redis://paperless-redis:6379
+      - PAPERLESS_DBENGINE=sqlite
+      - PAPERLESS_SECRET_KEY=${PAPERLESS_SECRET_KEY:-changeme-paperless-secret-key}
+      - PAPERLESS_ADMIN_USER=${PAPERLESS_ADMIN_USER:-admin}
+      - PAPERLESS_ADMIN_PASSWORD=${PAPERLESS_ADMIN_PASSWORD:-changeme-paperless}
+      - PAPERLESS_URL=http://${HOST_IP:-127.0.0.1}:8010
+      - PAPERLESS_OCR_LANGUAGE=eng
+    volumes:
+      - ./data/paperless/data:/usr/src/paperless/data
+      - ./data/paperless/media:/usr/src/paperless/media
+      - ./data/paperless/export:/usr/src/paperless/export
+      - ./data/paperless/consume:/usr/src/paperless/consume
+    depends_on:
+      - paperless-redis
+    networks:
+      - smarthome
+    labels:
+      - homepage.group=Tools & Files
+      - homepage.name=Paperless-ngx
+      - homepage.icon=paperless-ngx.png
+      - homepage.href=http://${HOST_IP:-127.0.0.1}:8010
+      - homepage.description=Document archive & OCR search
+      - homepage.server=my-docker
+      - homepage.container=paperless
+      - homepage.showStats=true
+
+  # ---------------------------------------------------------------------------
+  # [Profiles: zigbee, frigate] Eclipse Mosquitto — Shared Local MQTT Broker
+  #   Starts automatically whenever either `zigbee` or `frigate` is enabled.
+  #   Home Assistant MQTT integration host: `mosquitto`, port `1883`.
+  # ---------------------------------------------------------------------------
+  mosquitto:
+    profiles: ["zigbee", "frigate"]
+    image: eclipse-mosquitto:2
+    container_name: mosquitto
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      - "1883:1883" # MQTT
+      - "9001:9001" # MQTT over WebSockets
+    volumes:
+      - ./data/mosquitto/config:/mosquitto/config
+      - ./data/mosquitto/data:/mosquitto/data
+      - ./data/mosquitto/log:/mosquitto/log
+    networks:
+      - smarthome
+
+  # ---------------------------------------------------------------------------
+  # [Profile: zigbee] Zigbee2MQTT — Local Zigbee Hub for Home Assistant
+  #   Direct: http://<HOST_IP>:8081  |  Proxy: http://zigbee.<LOCAL_DOMAIN>
+  #   Pre-wired in ./data/zigbee2mqtt/configuration.yaml -> mqtt://mosquitto:1883.
+  # ---------------------------------------------------------------------------
+  zigbee2mqtt:
+    profiles: ["zigbee"]
+    image: koenkk/zigbee2mqtt:latest
+    container_name: zigbee2mqtt
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      - "8081:8080"
+    environment:
+      - TZ=${TZ:-America/Chicago}
+    volumes:
+      - ./data/zigbee2mqtt:/app/data
+      # - /run/udev:/run/udev:ro # Uncomment on Linux for USB coordinator auto-detection
+    # LINUX USB ZIGBEE DONGLE: Uncomment and set ZIGBEE_DEVICE in .env (or use a PoE coordinator in configuration.yaml):
+    # devices:
+    #   - ${ZIGBEE_DEVICE:-/dev/ttyACM0}:/dev/ttyACM0
+    depends_on:
+      - mosquitto
+    networks:
+      - smarthome
+    labels:
+      - homepage.group=Smart Home
+      - homepage.name=Zigbee2MQTT
+      - homepage.icon=zigbee2mqtt.png
+      - homepage.href=http://${HOST_IP:-127.0.0.1}:8081
+      - homepage.description=Local Zigbee sensors & bulbs
+      - homepage.server=my-docker
+      - homepage.container=zigbee2mqtt
+      - homepage.showStats=true
+
+  # ---------------------------------------------------------------------------
+  # [Profile: frigate] Frigate NVR — Local AI Security Camera NVR
+  #   Direct: http://<HOST_IP>:5000 (HTTPS :8971)  |  Proxy: http://cameras.<LOCAL_DOMAIN>
+  #   Pre-wired in ./data/frigate/config/config.yml -> mosquitto:1883.
+  # ---------------------------------------------------------------------------
+  frigate:
+    profiles: ["frigate"]
+    image: ghcr.io/blakeblackshear/frigate:stable
+    container_name: frigate
+    restart: unless-stopped
+    logging: *default-logging
+    shm_size: "256mb" # Increase to 512mb+ for multiple 4K cameras
+    ports:
+      - "5000:5000"     # Internal HTTP UI / API
+      - "8971:8971"     # Authenticated HTTPS UI
+      - "8554:8554"     # RTSP restream
+      - "8555:8555/tcp" # WebRTC over TCP
+      - "8555:8555/udp" # WebRTC over UDP
+    environment:
+      - TZ=${TZ:-America/Chicago}
+    volumes:
+      - ./data/frigate/config:/config
+      - ./data/frigate/media:/media/frigate
+      - type: tmpfs
+        target: /tmp/cache
+        tmpfs:
+          size: 512000000
+    # LINUX INTEL NUC QUICKSYNC / CORAL TPU (uncomment on Linux):
+    # devices:
+    #   - /dev/dri/renderD128:/dev/dri/renderD128 # Intel QuickSync hardware decode
+    #   - /dev/bus/usb:/dev/bus/usb               # USB Google Coral TPU
+    depends_on:
+      - mosquitto
+    networks:
+      - smarthome
+    labels:
+      - homepage.group=Smart Home
+      - homepage.name=Frigate NVR
+      - homepage.icon=frigate.png
+      - homepage.href=http://${HOST_IP:-127.0.0.1}:5000
+      - homepage.description=Local AI camera NVR & detection
+      - homepage.server=my-docker
+      - homepage.container=frigate
+      - homepage.showStats=true
+
+  # ---------------------------------------------------------------------------
+  # [Profile: scrypted] Scrypted — Fast HomeKit Secure Video & Camera Bridge
+  #   Direct: https://<HOST_IP>:10443 (HTTP :11080)  |  Proxy: http://scrypted.<LOCAL_DOMAIN>
+  # ---------------------------------------------------------------------------
+  scrypted:
+    profiles: ["scrypted"]
+    image: ghcr.io/koush/scrypted:latest
+    container_name: scrypted
+    restart: unless-stopped
+    logging: *default-logging
+    # LINUX HOMEKIT mDNS TIP: Uncomment `network_mode: host` and comment out `ports:` & `networks:` for best HomeKit discovery.
+    # network_mode: host
+    ports:
+      - "10443:10443" # HTTPS Web UI
+      - "11080:11080" # HTTP Web UI
+    environment:
+      - TZ=${TZ:-America/Chicago}
+      - SCRYPTED_DOCKER_AVAHI=true
+    volumes:
+      - ./data/scrypted:/server/volume
+    networks:
+      - smarthome
+    labels:
+      - homepage.group=Smart Home
+      - homepage.name=Scrypted
+      - homepage.icon=scrypted.png
+      - homepage.href=https://${HOST_IP:-127.0.0.1}:10443
+      - homepage.description=HomeKit & Google camera bridge
+      - homepage.server=my-docker
+      - homepage.container=scrypted
+      - homepage.showStats=true
+
+  # ---------------------------------------------------------------------------
+  # [Profile: audiobookshelf] Audiobookshelf — Self-Hosted Audiobooks & Podcasts
+  #   Direct: http://<HOST_IP>:13378  |  Proxy: http://books.<LOCAL_DOMAIN>
+  # ---------------------------------------------------------------------------
+  audiobookshelf:
+    profiles: ["audiobookshelf"]
+    image: ghcr.io/advplyr/audiobookshelf:latest
+    container_name: audiobookshelf
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      - "13378:80"
+    environment:
+      - TZ=${TZ:-America/Chicago}
+    volumes:
+      - ./data/audiobookshelf/config:/config
+      - ./data/audiobookshelf/metadata:/metadata
+      - ${MEDIA_PATH:-./media}/audiobooks:/audiobooks
+      - ${MEDIA_PATH:-./media}/podcasts:/podcasts
+    networks:
+      - smarthome
+    labels:
+      - homepage.group=Media
+      - homepage.name=Audiobookshelf
+      - homepage.icon=audiobookshelf.png
+      - homepage.href=http://${HOST_IP:-127.0.0.1}:13378
+      - homepage.description=Audiobooks & podcasts server
+      - homepage.server=my-docker
+      - homepage.container=audiobookshelf
+      - homepage.showStats=true
+
+  # ---------------------------------------------------------------------------
+  # [Profile: jellyseerr] Jellyseerr — Family Movie & TV Request Portal for Jellyfin
+  #   Direct: http://<HOST_IP>:5055  |  Proxy: http://requests.<LOCAL_DOMAIN>
+  #   Connect internally to Jellyfin at http://jellyfin:8096 during first-boot setup.
+  # ---------------------------------------------------------------------------
+  jellyseerr:
+    profiles: ["jellyseerr"]
+    image: fallenbagel/jellyseerr:latest
+    container_name: jellyseerr
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      - "5055:5055"
+    environment:
+      - TZ=${TZ:-America/Chicago}
+      - LOG_LEVEL=info
+    volumes:
+      - ./data/jellyseerr:/app/config
+    networks:
+      - smarthome
+    labels:
+      - homepage.group=Media
+      - homepage.name=Jellyseerr
+      - homepage.icon=jellyseerr.png
+      - homepage.href=http://${HOST_IP:-127.0.0.1}:5055
+      - homepage.description=Request movies & shows for Jellyfin
+      - homepage.server=my-docker
+      - homepage.container=jellyseerr
+      - homepage.showStats=true

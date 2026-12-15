@@ -1,0 +1,18 @@
+# Zigbee2MQTT Starter Configuration — Pre-Wired to Local Mosquitto Broker
+version: 4
+homeassistant:
+  enabled: true
+mqtt:
+  base_topic: zigbee2mqtt
+  server: mqtt://mosquitto:1883
+frontend:
+  enabled: true
+  port: 8080
+serial:
+  # For a USB Zigbee dongle on Linux, uncomment devices: in docker-compose.yml and keep /dev/ttyACM0.
+  # For a PoE/LAN coordinator (e.g. SLZB-06), replace with: port: tcp://192.168.1.XX:6638
+  port: /dev/ttyACM0
+advanced:
+  network_key: GENERATE
+  pan_id: GENERATE
+  ext_pan_id: GENERATE

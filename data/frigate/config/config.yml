@@ -1,0 +1,24 @@
+# Frigate NVR Starter Configuration — Pre-Wired to Local Mosquitto MQTT Broker
+mqtt:
+  enabled: true
+  host: mosquitto
+  port: 1883
+
+detectors:
+  cpu1:
+    type: cpu
+    num_threads: 2
+
+# Add your RTSP cameras below (see https://docs.frigate.video/configuration/):
+cameras:
+  dummy_camera:
+    enabled: false
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:554/rtsp
+          roles:
+            - detect
+    detect:
+      enabled: false
+      width: 1280
+      height: 720

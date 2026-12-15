@@ -1,0 +1,2596 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Home Box — User Guide &amp; App Directory</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --bg-elev: #1e293b;
+      --bg-card: #162033;
+      --bg-code: #0b1120;
+      --border: #334155;
+      --border-soft: rgba(148, 163, 184, 0.16);
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --text-soft: #cbd5e1;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --green: #34d399;
+      --green-soft: rgba(52, 211, 153, 0.14);
+      --purple: #a78bfa;
+      --purple-soft: rgba(167, 139, 250, 0.14);
+      --amber: #fbbf24;
+      --amber-soft: rgba(251, 191, 36, 0.14);
+      --rose: #fb7185;
+      --rose-soft: rgba(251, 113, 133, 0.14);
+      --shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+      --radius: 14px;
+    }
+
+    [data-theme="light"] {
+      --bg: #f8fafc;
+      --bg-elev: #ffffff;
+      --bg-card: #ffffff;
+      --bg-code: #f1f5f9;
+      --border: #cbd5e1;
+      --border-soft: rgba(15, 23, 42, 0.09);
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-soft: #334155;
+      --accent: #0284c7;
+      --accent-soft: rgba(2, 132, 199, 0.10);
+      --green: #059669;
+      --green-soft: rgba(5, 150, 105, 0.10);
+      --purple: #7c3aed;
+      --purple-soft: rgba(124, 58, 237, 0.10);
+      --amber: #d97706;
+      --amber-soft: rgba(217, 119, 6, 0.10);
+      --rose: #e11d48;
+      --rose-soft: rgba(225, 29, 72, 0.10);
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code, pre {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+    code {
+      background: var(--bg-code);
+      border: 1px solid var(--border-soft);
+      padding: 0.12em 0.42em;
+      border-radius: 6px;
+      font-size: 0.87em;
+      color: var(--text);
+    }
+
+    /* Sticky Top Navbar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: color-mix(in srgb, var(--bg) 88%, transparent);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border-soft);
+    }
+    .topbar-inner {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 0.75rem 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      font-weight: 700;
+      font-size: 1.05rem;
+      color: var(--text);
+    }
+    .brand-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 0 4px var(--green-soft);
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 1.1rem;
+      flex-wrap: wrap;
+      font-size: 0.9rem;
+    }
+    .nav-links a {
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+    .nav-links a:hover { color: var(--text); text-decoration: none; }
+    .theme-btn {
+      background: var(--bg-elev);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 0.38rem 0.75rem;
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 500;
+    }
+    .theme-btn:hover { border-color: var(--accent); }
+
+    /* Layout Container */
+    .container {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 2rem 1.25rem 4rem;
+    }
+
+    /* Hero */
+    .hero {
+      background: radial-gradient(circle at top right, var(--accent-soft), transparent 55%),
+                  radial-gradient(circle at bottom left, var(--purple-soft), transparent 55%),
+                  var(--bg-elev);
+      border: 1px solid var(--border-soft);
+      border-radius: 20px;
+      padding: 2.25rem 2rem;
+      box-shadow: var(--shadow);
+      margin-bottom: 1.75rem;
+    }
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 0.25rem 0.75rem;
+      border-radius: 999px;
+      margin-bottom: 0.9rem;
+    }
+    .hero h1 {
+      margin: 0 0 0.6rem;
+      font-size: clamp(1.75rem, 3.2vw, 2.5rem);
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+    }
+    .hero p {
+      margin: 0;
+      max-width: 760px;
+      color: var(--text-soft);
+      font-size: 1.02rem;
+    }
+    .hero-stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 0.85rem;
+      margin-top: 1.5rem;
+    }
+    .stat-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      border-radius: 12px;
+      padding: 0.85rem 1rem;
+    }
+    .stat-num {
+      font-size: 1.3rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .stat-lbl {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    /* Live Link Customizer */
+    .customizer {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem 1.25rem;
+      margin-bottom: 2rem;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+    .customizer-intro {
+      flex: 1 1 260px;
+    }
+    .customizer-intro strong {
+      display: block;
+      font-size: 0.95rem;
+    }
+    .customizer-intro span {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+    .customizer-inputs {
+      display: flex;
+      gap: 0.85rem;
+      flex-wrap: wrap;
+      align-items: flex-end;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+    .field label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .field input {
+      background: var(--bg-code);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.48rem 0.7rem;
+      font-size: 0.9rem;
+      width: 175px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .field input:focus {
+      outline: 2px solid var(--accent-soft);
+      border-color: var(--accent);
+    }
+    .reset-btn {
+      background: transparent;
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.48rem 0.75rem;
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+    .reset-btn:hover { color: var(--text); border-color: var(--accent); }
+
+    /* Section Headings */
+    section {
+      margin-bottom: 3rem;
+      scroll-margin-top: 76px;
+    }
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+      margin-bottom: 1.15rem;
+    }
+    .section-head h2 {
+      margin: 0;
+      font-size: 1.45rem;
+      letter-spacing: -0.015em;
+    }
+    .section-sub {
+      margin: 0.25rem 0 0;
+      color: var(--text-muted);
+      font-size: 0.93rem;
+    }
+
+    /* Filter Bar */
+    .filter-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      margin-bottom: 1.25rem;
+    }
+    .pills {
+      display: flex;
+      gap: 0.45rem;
+      flex-wrap: wrap;
+    }
+    .pill {
+      background: var(--bg-elev);
+      color: var(--text-muted);
+      border: 1px solid var(--border-soft);
+      border-radius: 999px;
+      padding: 0.35rem 0.85rem;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .pill:hover { color: var(--text); border-color: var(--border); }
+    .pill.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+    .search-input {
+      background: var(--bg-elev);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 0.42rem 0.95rem;
+      font-size: 0.88rem;
+      min-width: 230px;
+    }
+    .search-input:focus {
+      outline: 2px solid var(--accent-soft);
+      border-color: var(--accent);
+    }
+
+    /* App Cards Grid */
+    .app-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      gap: 1.1rem;
+    }
+    .app-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius);
+      padding: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.85rem;
+      box-shadow: var(--shadow);
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    .app-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--border);
+    }
+    .app-card.hidden { display: none; }
+
+    .app-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    .app-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 0.7rem;
+    }
+    .app-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 0.88rem;
+      flex-shrink: 0;
+      letter-spacing: -0.02em;
+    }
+    .cat-smart   { background: var(--accent-soft); color: var(--accent); }
+    .cat-media   { background: var(--purple-soft); color: var(--purple); }
+    .cat-tools   { background: var(--rose-soft);   color: var(--rose); }
+    .cat-remote  { background: var(--green-soft);  color: var(--green); }
+    .cat-infra   { background: var(--amber-soft);  color: var(--amber); }
+
+    .app-name {
+      margin: 0;
+      font-size: 1.08rem;
+      line-height: 1.2;
+    }
+    .app-image {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      word-break: break-all;
+    }
+    .cat-badge {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 0.2rem 0.55rem;
+      border-radius: 999px;
+      white-space: nowrap;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .app-desc {
+      margin: 0;
+      font-size: 0.91rem;
+      color: var(--text-soft);
+    }
+    .how-box {
+      background: var(--bg-code);
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      padding: 0.7rem 0.85rem;
+      font-size: 0.84rem;
+      color: var(--text-soft);
+    }
+    .how-box strong {
+      color: var(--text);
+      display: block;
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 0.25rem;
+    }
+
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      font-size: 0.76rem;
+    }
+    .meta-chip {
+      background: var(--bg-elev);
+      border: 1px solid var(--border-soft);
+      border-radius: 6px;
+      padding: 0.18rem 0.5rem;
+      color: var(--text-muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .link-row {
+      margin-top: auto;
+      padding-top: 0.5rem;
+      border-top: 1px solid var(--border-soft);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+    }
+    .btn-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 0.35rem 0.65rem;
+      border-radius: 8px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid transparent;
+    }
+    .btn-link:hover {
+      border-color: var(--accent);
+      text-decoration: none;
+    }
+    .btn-link.secondary {
+      background: var(--bg-elev);
+      color: var(--text-soft);
+      border: 1px solid var(--border-soft);
+    }
+    .btn-link.secondary:hover {
+      border-color: var(--border);
+      color: var(--text);
+    }
+
+    /* Architecture Card */
+    .diagram-card {
+      background: var(--bg-elev);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius);
+      padding: 1.5rem;
+      box-shadow: var(--shadow);
+      overflow-x: auto;
+    }
+    .diagram-card svg {
+      width: 100%;
+      min-width: 720px;
+      height: auto;
+      display: block;
+    }
+
+    /* Walkthrough & Info Grids */
+    .two-col {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 1.15rem;
+    }
+    .panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius);
+      padding: 1.35rem;
+      box-shadow: var(--shadow);
+    }
+    .panel h3 {
+      margin: 0 0 0.65rem;
+      font-size: 1.08rem;
+    }
+    .panel p, .panel li {
+      font-size: 0.91rem;
+      color: var(--text-soft);
+    }
+    .panel ol, .panel ul {
+      padding-left: 1.2rem;
+      margin: 0.5rem 0 0;
+    }
+    .panel li { margin-bottom: 0.45rem; }
+
+    /* Code blocks with copy */
+    .code-wrap {
+      position: relative;
+      margin: 0.65rem 0;
+    }
+    .code-wrap pre {
+      margin: 0;
+      background: var(--bg-code);
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      padding: 0.85rem 3.8rem 0.85rem 0.95rem;
+      overflow-x: auto;
+      font-size: 0.83rem;
+      line-height: 1.55;
+      color: var(--text);
+    }
+    .copy-btn {
+      position: absolute;
+      top: 0.5rem;
+      right: 0.5rem;
+      background: var(--bg-elev);
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 0.25rem 0.55rem;
+      font-size: 0.74rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .copy-btn:hover { color: var(--text); border-color: var(--accent); }
+
+    /* OS Tabs */
+    .tabs {
+      display: flex;
+      gap: 0.4rem;
+      margin-bottom: 0.75rem;
+    }
+    .tab-btn {
+      background: var(--bg-code);
+      color: var(--text-muted);
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      padding: 0.35rem 0.8rem;
+      font-size: 0.83rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+
+    /* Reference Table */
+    .table-wrap {
+      overflow-x: auto;
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 0.75rem 0.95rem;
+      border-bottom: 1px solid var(--border-soft);
+      vertical-align: top;
+    }
+    th {
+      background: var(--bg-elev);
+      color: var(--text-muted);
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    tr:last-child td { border-bottom: none; }
+
+    /* Callout */
+    .callout {
+      background: var(--amber-soft);
+      border: 1px solid color-mix(in srgb, var(--amber) 45%, transparent);
+      border-radius: 10px;
+      padding: 0.75rem 0.95rem;
+      font-size: 0.86rem;
+      color: var(--text);
+      margin-top: 0.85rem;
+    }
+    .callout.info {
+      background: var(--accent-soft);
+      border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+    }
+
+    /* Non-Technical Everyday Guide */
+    .hero-actions {
+      display: flex;
+      gap: 0.65rem;
+      flex-wrap: wrap;
+      margin-top: 1.15rem;
+    }
+    .hero-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.52rem 1rem;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      background: var(--accent);
+      color: #0f172a;
+    }
+    .hero-btn:hover { opacity: 0.92; text-decoration: none; }
+    .hero-btn.outline {
+      background: var(--bg-card);
+      color: var(--text);
+      border-color: var(--border);
+    }
+    .hero-btn.outline:hover { border-color: var(--accent); }
+
+    .analogy-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 0.95rem;
+      margin-bottom: 1.25rem;
+    }
+    .analogy-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius);
+      padding: 1.15rem;
+      box-shadow: var(--shadow);
+    }
+    .analogy-tag {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 0.18rem 0.55rem;
+      border-radius: 999px;
+      margin-bottom: 0.55rem;
+    }
+    .analogy-card h3 {
+      margin: 0 0 0.4rem;
+      font-size: 1.02rem;
+    }
+    .analogy-card p {
+      margin: 0;
+      font-size: 0.89rem;
+      color: var(--text-soft);
+    }
+
+    .combo-banner {
+      background: linear-gradient(135deg, var(--green-soft), var(--accent-soft));
+      border: 1px solid color-mix(in srgb, var(--green) 40%, transparent);
+      border-radius: var(--radius);
+      padding: 1.25rem 1.4rem;
+      margin-bottom: 1.25rem;
+    }
+    .combo-banner h3 {
+      margin: 0 0 0.45rem;
+      font-size: 1.08rem;
+    }
+    .combo-banner p {
+      margin: 0 0 0.85rem;
+      font-size: 0.92rem;
+      color: var(--text-soft);
+    }
+    .combo-steps {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 0.75rem;
+    }
+    .combo-step {
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      padding: 0.85rem 0.95rem;
+      font-size: 0.87rem;
+      color: var(--text-soft);
+    }
+    .combo-step strong {
+      display: block;
+      color: var(--text);
+      margin-bottom: 0.2rem;
+      font-size: 0.9rem;
+    }
+
+    .cheatsheet {
+      background: var(--bg-elev);
+      border: 2px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 1.3rem 1.45rem;
+      margin-top: 1.25rem;
+    }
+    .cheatsheet-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      margin-bottom: 0.9rem;
+    }
+    .cheatsheet-head h3 { margin: 0; font-size: 1.06rem; }
+    .cheatsheet-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 0.8rem;
+    }
+    .cheat-item {
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      padding: 0.75rem 0.9rem;
+    }
+    .cheat-item .lbl {
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      margin-bottom: 0.2rem;
+    }
+    .cheat-item .val {
+      font-size: 0.92rem;
+      font-weight: 600;
+      word-break: break-all;
+    }
+
+    footer {
+      border-top: 1px solid var(--border-soft);
+      padding-top: 1.5rem;
+      margin-top: 2rem;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      color: var(--text-muted);
+      font-size: 0.84rem;
+    }
+
+    @media print {
+      .topbar, .customizer, .filter-bar, .copy-btn { display: none !important; }
+      body { background: #fff; color: #000; }
+      .app-card, .panel, .diagram-card, .hero { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>Smart Home Box — User Guide</span>
+      </div>
+      <nav class="nav-links" aria-label="Guide sections">
+        <a href="#everyday">How to Use</a>
+        <a href="#apps">Apps (25)</a>
+        <a href="#architecture">How It Works</a>
+        <a href="#quickstart">Admin Setup</a>
+        <a href="#remote">Tailscale &amp; RustDesk</a>
+        <a href="#ports">Ports &amp; IPs</a>
+        <a href="#troubleshooting">Tips</a>
+        <button class="theme-btn" id="themeToggle" type="button">Light Mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Hero -->
+    <section class="hero" aria-label="Overview">
+      <div class="hero-badge">All-in-One Docker Compose Stack &bull; 17 Core + 9 Optional Add-On Profiles</div>
+      <h1>Smart Home Box User Guide</h1>
+      <p>
+        Everything running inside your <code>homelab</code> folder—17 core containers that start automatically
+        plus 9 pre-wired optional add-on apps (off by default, 0 MB RAM until enabled via <code>setup.py --apps</code>),
+        all connected on <code>172.30.0.0/24</code> with zero router port forwarding.
+      </p>
+      <div class="hero-actions">
+        <a class="hero-btn" href="#everyday">Everyday User Guide (Start Here)</a>
+        <a class="hero-btn outline" href="#apps">Browse All Apps</a>
+        <button class="hero-btn outline" id="printGuideBtn" type="button">Print Handout</button>
+      </div>
+      <div class="hero-stats">
+        <div class="stat-box">
+          <div class="stat-num">17 Core + 9 Add-Ons</div>
+          <div class="stat-lbl">Optional apps stay OFF until you enable them</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num">172.30.0.0/24</div>
+          <div class="stat-lbl">Pinned <code>smarthome</code> bridge network</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num">Zero Port Forwarding</div>
+          <div class="stat-lbl">Private Tailscale VPN + encrypted RustDesk</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num">OS-Agnostic</div>
+          <div class="stat-lbl">macOS, Windows &amp; Linux via <code>setup.py</code></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Host/Domain Customizer -->
+    <div class="customizer" role="region" aria-label="Customize live links">
+      <div class="customizer-intro">
+        <strong>Personalize All Links on This Page</strong>
+        <span>Enter your smart home box's <code>HOST_IP</code> and <code>LOCAL_DOMAIN</code> from <code>.env</code>. Every link and address below updates live and saves in your browser.</span>
+      </div>
+      <div class="customizer-inputs">
+        <div class="field">
+          <label for="hostIpInput">Host IP (HOST_IP)</label>
+          <input id="hostIpInput" type="text" value="127.0.0.1" placeholder="192.168.1.50" />
+        </div>
+        <div class="field">
+          <label for="domainInput">Local Domain</label>
+          <input id="domainInput" type="text" value="home.lan" placeholder="home.lan" />
+        </div>
+        <div class="field">
+          <label for="rdKeyInput">RustDesk Key (Optional)</label>
+          <input id="rdKeyInput" type="text" value="" placeholder="Paste id_ed25519.pub" />
+        </div>
+        <button class="reset-btn" id="resetDefaultsBtn" type="button">Reset</button>
+      </div>
+    </div>
+
+    <!-- Everyday Non-Technical User Guide -->
+    <section id="everyday">
+      <div class="section-head">
+        <div>
+          <h2>Everyday Guide (For Family &amp; Non-Technical Users)</h2>
+          <p class="section-sub">No tech jargon needed—here is what each piece does in plain English and how to use them together day to day.</p>
+        </div>
+      </div>
+
+      <div class="analogy-grid">
+        <div class="analogy-card">
+          <span class="analogy-tag cat-infra">Your Start Page</span>
+          <h3>Homepage = Your Remote Control</h3>
+          <p>
+            One clean page with buttons for everything in the house—smart home controls, movies &amp; TV, and status lights. Bookmark it once and you never have to remember links or port numbers.
+          </p>
+        </div>
+        <div class="analogy-card">
+          <span class="analogy-tag cat-smart">Lights, Movies &amp; Ad-Blocking</span>
+          <h3>Home Assistant, Jellyfin &amp; Pi-hole</h3>
+          <p>
+            <strong>Home Assistant</strong> controls lights, sensors, and routines. <strong>Jellyfin</strong> streams your movies, shows, and Live TV. <strong>Pi-hole</strong> quietly blocks ads across your home Wi-Fi in the background.
+          </p>
+        </div>
+        <div class="analogy-card">
+          <span class="analogy-tag cat-tools">Handy Everyday Tools</span>
+          <h3>FileBrowser &amp; Stirling-PDF</h3>
+          <p>
+            <strong>FileBrowser</strong> lets you upload movies or files straight to the home box from your browser. <strong>Stirling-PDF</strong> merges, splits, compresses, or signs PDFs privately at home—so sensitive documents never go to random websites.
+          </p>
+        </div>
+        <div class="analogy-card">
+          <span class="analogy-tag cat-remote">Your Private Key Back Home</span>
+          <h3>Tailscale = Invisible Home Wi-Fi</h3>
+          <p>
+            When you leave the house, your home box stays private and hidden from strangers. Opening the <strong>Tailscale</strong> app and flipping <strong>one switch ON</strong> creates an encrypted private tunnel so your phone or laptop acts like it's still on home Wi-Fi.
+          </p>
+        </div>
+        <div class="analogy-card">
+          <span class="analogy-tag cat-remote">Private Screen Sharing</span>
+          <h3>RustDesk = Remote Computer Control</h3>
+          <p>
+            Lets you view and control your home computer from another device—or share your screen so someone you trust can help fix a computer issue—using your own private home box instead of a third-party cloud service.
+          </p>
+        </div>
+      </div>
+
+      <div class="combo-banner">
+        <h3>How Tailscale + RustDesk + Your Home Apps Work Together</h3>
+        <p>
+          Think of <strong>Tailscale as the locked front door</strong> and <strong>RustDesk, Home Assistant, and Jellyfin as the rooms inside your house</strong>.
+          When you are at home on Wi-Fi, you're already inside. When you are away from home, you just unlock the door first:
+        </p>
+        <div class="combo-steps">
+          <div class="combo-step">
+            <strong>Step 1 — Flip Tailscale ON (only when away)</strong>
+            Open the Tailscale app on your phone or laptop and turn the switch <strong>ON</strong>. Wait 2 seconds until it says <em>Connected</em>.
+          </div>
+          <div class="combo-step">
+            <strong>Step 2 — Open Any App Normally</strong>
+            Open <strong>Homepage</strong>, <strong>Home Assistant</strong>, <strong>Jellyfin</strong>, or <strong>RustDesk</strong> using the exact same bookmarks and addresses you use at home.
+          </div>
+          <div class="combo-step">
+            <strong>Step 3 — Done!</strong>
+            Everything stays encrypted end-to-end. You can leave Tailscale on (it uses almost no battery) or switch it off whenever you like.
+          </div>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="panel">
+          <h3>At Home: Daily Basics</h3>
+          <ol>
+            <li>Make sure you are connected to your <strong>home Wi-Fi</strong>.</li>
+            <li>Open your <strong>Home Dashboard</strong>: <a data-url-tpl="http://{HOST_IP}:3000" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:3000"></span></a> (or <a data-url-tpl="http://home.{DOMAIN}" target="_blank" rel="noopener">home.<span class="dyn-domain">home.lan</span></a>).</li>
+            <li>Save it as a bookmark or add it to your phone's Home Screen.</li>
+            <li>Tap <strong>Home Assistant</strong> to control smart devices or <strong>Jellyfin</strong> to watch movies &amp; Live TV.</li>
+          </ol>
+        </div>
+
+        <div class="panel">
+          <h3>Away From Home: Checking In or Watching TV</h3>
+          <ol>
+            <li>Install the free <strong>Tailscale</strong> app (iOS, Android, macOS, Windows) and sign in with the account your admin invited.</li>
+            <li>Whenever you're on cellular data, hotel Wi-Fi, or traveling, open <strong>Tailscale</strong> and tap the toggle switch <strong>ON</strong>.</li>
+            <li>Now open <strong>Home Assistant</strong>, <strong>Jellyfin</strong>, or <strong>Homepage</strong>—they work exactly the same as when you're at home!</li>
+          </ol>
+        </div>
+
+        <div class="panel">
+          <h3>Using RustDesk (Control a Computer or Get Help)</h3>
+          <ol>
+            <li><strong>If you're away from home:</strong> flip <strong>Tailscale ON</strong> first.</li>
+            <li>Open the <strong>RustDesk</strong> app on your computer, phone, or tablet.</li>
+            <li>
+              <strong>To let someone help you:</strong> read them your <strong>9-digit ID</strong> and the temporary <strong>One-Time Password</strong> shown on the left side of RustDesk, then click <strong>Accept</strong> when the prompt pops up.
+            </li>
+            <li>
+              <strong>To control your own computer:</strong> type that computer's <strong>9-digit ID</strong> into the <em>Remote ID</em> box and click <strong>Connect</strong>.
+            </li>
+          </ol>
+          <p style="margin-top:0.6rem;font-size:0.84rem;">
+            <em>One-time setup on a new device:</em> In RustDesk, open <strong>Settings &rarr; Network &rarr; ID/Relay Server</strong> and paste the <strong>ID Server</strong> and <strong>Key</strong> from the Cheat Sheet below.
+          </p>
+        </div>
+
+        <div class="panel">
+          <h3>Something Not Loading? 3 Quick Checks</h3>
+          <ol>
+            <li><strong>Are you away from home?</strong> Open the <strong>Tailscale</strong> app and make sure the switch is <strong>ON</strong> and says <em>Connected</em>.</li>
+            <li><strong>Does a <code>.<span class="dyn-domain">home.lan</span></code> link fail to load?</strong> Use the direct link from the Cheat Sheet below (like <a data-url-tpl="http://{HOST_IP}:3000" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:3000"></span></a>)—that always works even without custom DNS.</li>
+            <li><strong>RustDesk says "Not Ready" or "Key Mismatch"?</strong> Check that Tailscale is ON (if away) and verify the <strong>ID Server</strong> and <strong>Key</strong> in RustDesk settings match the Cheat Sheet.</li>
+          </ol>
+        </div>
+      </div>
+
+      <!-- Printable Cheat Sheet -->
+      <div class="cheatsheet">
+        <div class="cheatsheet-head">
+          <h3>Quick Cheat Sheet (Print or Save for Your Phone)</h3>
+          <button class="theme-btn" id="printCheatBtn" type="button">Print This Page</button>
+        </div>
+        <div class="cheatsheet-grid">
+          <div class="cheat-item">
+            <div class="lbl">Home Dashboard</div>
+            <div class="val"><a data-url-tpl="http://{HOST_IP}:3000" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:3000"></span></a></div>
+            <div style="font-size:0.78rem;color:var(--text-muted)">or http://home.<span class="dyn-domain">home.lan</span></div>
+          </div>
+          <div class="cheat-item">
+            <div class="lbl">Smart Home (Home Assistant)</div>
+            <div class="val"><a data-url-tpl="http://{HOST_IP}:8123" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:8123"></span></a></div>
+            <div style="font-size:0.78rem;color:var(--text-muted)">or http://ha.<span class="dyn-domain">home.lan</span></div>
+          </div>
+          <div class="cheat-item">
+            <div class="lbl">Movies &amp; Live TV (Jellyfin)</div>
+            <div class="val"><a data-url-tpl="http://{HOST_IP}:8096" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:8096"></span></a></div>
+            <div style="font-size:0.78rem;color:var(--text-muted)">or http://jellyfin.<span class="dyn-domain">home.lan</span></div>
+          </div>
+          <div class="cheat-item">
+            <div class="lbl">Private PDF Tools (Stirling-PDF)</div>
+            <div class="val"><a data-url-tpl="http://{HOST_IP}:8086" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:8086"></span></a></div>
+            <div style="font-size:0.78rem;color:var(--text-muted)">or http://pdf.<span class="dyn-domain">home.lan</span> (merge, split, sign)</div>
+          </div>
+          <div class="cheat-item">
+            <div class="lbl">Upload Media (FileBrowser)</div>
+            <div class="val"><a data-url-tpl="http://{HOST_IP}:8085" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:8085"></span></a></div>
+            <div style="font-size:0.78rem;color:var(--text-muted)">or http://files.<span class="dyn-domain">home.lan</span></div>
+          </div>
+          <div class="cheat-item">
+            <div class="lbl">Away From Home Rule</div>
+            <div class="val">Tailscale ON &rarr; Open App</div>
+            <div style="font-size:0.78rem;color:var(--text-muted)">One toggle connects you back home</div>
+          </div>
+          <div class="cheat-item">
+            <div class="lbl">RustDesk ID Server</div>
+            <div class="val"><span class="dyn-host">127.0.0.1</span></div>
+            <div style="font-size:0.78rem;color:var(--text-muted)">or rustdesk.<span class="dyn-domain">home.lan</span> (leave Relay blank)</div>
+          </div>
+          <div class="cheat-item">
+            <div class="lbl">RustDesk Public Key</div>
+            <div class="val"><span class="dyn-rdkey">(Ask admin or paste in top bar)</span></div>
+            <div style="font-size:0.78rem;color:var(--text-muted)">From <code>data/rustdesk/id_ed25519.pub</code></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- App Directory -->
+    <section id="apps">
+      <div class="section-head">
+        <div>
+          <h2>App Directory (16 Core Apps + 9 Optional Add-Ons)</h2>
+          <p class="section-sub">Core apps start automatically. Optional Add-Ons stay OFF (0 MB RAM) until enabled via <code>python3 setup.py --apps</code> or toggled in Portainer.</p>
+        </div>
+      </div>
+
+      <div class="filter-bar">
+        <div class="pills" role="tablist" aria-label="Filter apps by category">
+          <button class="pill active" data-filter="all" type="button">All (25)</button>
+          <button class="pill" data-filter="optional" type="button">Optional Add-Ons (9)</button>
+          <button class="pill" data-filter="smart" type="button">Smart Home (4)</button>
+          <button class="pill" data-filter="media" type="button">Media (5)</button>
+          <button class="pill" data-filter="tools" type="button">Tools &amp; Files (5)</button>
+          <button class="pill" data-filter="remote" type="button">Remote Access (3)</button>
+          <button class="pill" data-filter="infra" type="button">Infrastructure (8)</button>
+        </div>
+        <input class="search-input" id="appSearch" type="search" placeholder="Search apps, ports, DNS..." aria-label="Search apps" />
+      </div>
+
+      <div class="app-grid" id="appGrid">
+        <!-- 1. Home Assistant -->
+        <article class="app-card" data-category="smart" data-search="home assistant ha 8123 smart home automation iot matter homekit">
+          <div class="app-top">
+            <div class="app-title-wrap">
+              <div class="app-icon cat-smart">HA</div>
+              <div>
+                <h3 class="app-name">Home Assistant</h3>
+                <div class="app-image">ghcr.io/home-assistant/home-assistant:stable</div>
+              </div>
+            </div>
+            <span class="cat-badge cat-smart">Smart Home</span>
+          </div>
+          <p class="app-desc">
+            Your central smart home hub for controlling lights, sensors, thermostats, automations, scenes, and dashboards completely locally.
+          </p>
+          <div class="how-box">
+            <strong>How It Works in This Stack</strong>
+            Pre-configured in <code>data/homeassistant/configuration.yaml</code> to trust Nginx Proxy Manager (<code>172.30.0.0/24</code>) and Tailscale (<code>100.64.0.0/10</code>) headers so proxied access works immediately without HTTP 400 errors.
+          </div>
+          <div class="meta-row">
+            <span class="meta-chip">Port 8123</span>
+            <span class="meta-chip">Internal: homeassistant:8123</span>
+            <span class="meta-chip">Data: ./data/homeassistant</span>
+          </div>
+          <div class="link-row">
+            <a class="btn-link" data-url-tpl="http://{HOST_IP}:8123" target="_blank" rel="noopener">Open Direct (:8123)</a>
+            <a class="btn-link secondary" data-url-tpl="http://ha.{DOMAIN}" target="_blank" rel="noopener">ha.<span class="dyn-domain">home.lan</span></a>
+            <a class="btn-link secondary" href="https://www.home-assistant.io/docs/" target="_blank" rel="noopener">Docs</a>
+          </div>
+        </article>
+
+        <!-- 2. Jellyfin -->
+        <article class="app-card" data-category="media" data-search="jellyfin media movies tv live tv 8096 7359 streaming">
+          <div class="app-top">
+            <div class="app-title-wrap">
+              <div class="app-icon cat-media">JF</div>
+              <div>
+                <h3 class="app-name">Jellyfin</h3>
+                <div class="app-image">jellyfin/jellyfin:latest</div>
+              </div>
+            </div>
+            <span class="cat-badge cat-media">Media</span>
+          </div>
+          <p class="app-desc">
+            Free, self-hosted media server for streaming your movies, TV shows, music, and Live TV to phones, smart TVs, and browsers with zero subscriptions.
+          </p>
+          <div class="how-box">
+            <strong>How It Works in This Stack</strong>
+            Mounts your local <code>MEDIA_PATH</code> folder to <code>/media</code> and connects directly to Rebel IPTV over the private Docker bridge (<code>http://iptv:8080</code>) for Live TV &amp; EPG guide data.
+          </div>
+          <div class="meta-row">
+            <span class="meta-chip">Ports 8096/tcp, 7359/udp</span>
+            <span class="meta-chip">Internal: jellyfin:8096</span>
+            <span class="meta-chip">Media: MEDIA_PATH</span>
+          </div>
+          <div class="link-row">
+            <a class="btn-link" data-url-tpl="http://{HOST_IP}:8096" target="_blank" rel="noopener">Open Direct (:8096)</a>
+            <a class="btn-link secondary" data-url-tpl="http://jellyfin.{DOMAIN}" target="_blank" rel="noopener">jellyfin.<span class="dyn-domain">home.lan</span></a>
+            <a class="btn-link secondary" href="https://jellyfin.org/docs/" target="_blank" rel="noopener">Docs</a>
+          </div>
+        </article>
+
+        <!-- 3. Rebel IPTV -->
+        <article class="app-card" data-category="media" data-search="rebel iptv live tv m3u xmltv epg hdhomerun 8080">
+          <div class="app-top">
+            <div class="app-title-wrap">
+              <div class="app-icon cat-media">TV</div>
+              <div>
+                <h3 class="app-name">Rebel IPTV</h3>
+                <div class="app-image">rebeliptv/iptv:latest</div>
+              </div>
+            </div>
+            <span class="cat-badge cat-media">Media</span>
+          </div>
+          <p class="app-desc">
+            Self-hosted Live TV server that manages M3U playlists, XMLTV program guides, and emulates an HDHomeRun network tuner for media players.
+          </p>
+          <div class="how-box">
+            <strong>How It Works in This Stack</strong>
+            Assigned the network alias <code>iptv</code> on <code>smarthome</code>. Jellyfin pulls channels from <code>http://iptv:8080</code> (HDHomeRun) or <code>/playlist</code> and guide data from <code>http://iptv:8080/epg.xml</code>.
+          </div>
+          <div class="meta-row">
+            <span class="meta-chip">Port 8080</span>
+            <span class="meta-chip">Alias: iptv:8080</span>
+            <span class="meta-chip">Data: ./data/rebel-iptv</span>
+          </div>
+          <div class="link-row">
+            <a class="btn-link" data-url-tpl="http://{HOST_IP}:8080" target="_blank" rel="noopener">Open Direct (:8080)</a>
+            <a class="btn-link secondary" data-url-tpl="http://iptv.{DOMAIN}" target="_blank" rel="noopener">iptv.<span class="dyn-domain">home.lan</span></a>
+          </div>
+        </article>
+
+        <!-- 4. Tailscale -->
+        <article class="app-card" data-category="remote" data-search="tailscale vpn mesh subnet router exit node remote 172.30.0.250">
+          <div class="app-top">
+            <div class="app-title-wrap">
+              <div class="app-icon cat-remote">TS</div>
+              <div>
+                <h3 class="app-name">Tailscale</h3>
+                <div class="app-image">tailscale/tailscale:latest</div>
+              </div>
+            </div>
+            <span class="cat-badge cat-remote">Remote Access</span>
+          </div>
+          <p class="app-desc">
+            Zero-config WireGuard mesh VPN that gives your phone and laptop encrypted access to your entire smart home stack and LAN from anywhere—with zero router ports opened.
+          </p>
+          <div class="how-box">
+            <strong>How It Works in This Stack</strong>
+            Runs in kernel TUN mode (<code>TS_USERSPACE=false</code>) as a Subnet Router advertising <code>172.30.0.0/24</code> + your LAN CIDR (<code>TS_ROUTES</code>), plus optional Exit Node support. Sets <code>TS_ACCEPT_DNS=false</code> to prevent Pi-hole DNS loops.
+          </div>
+          <div class="meta-row">
+            <span class="meta-chip">Static IP: 172.30.0.250</span>
+            <span class="meta-chip">Routes: TS_ROUTES</span>
+            <span class="meta-chip">Data: ./data/tailscale/state</span>
+          </div>
+          <div class="link-row">
+            <a class="btn-link" href="https://login.tailscale.com/admin/machines" target="_blank" rel="noopener">Tailscale Admin</a>
+            <a class="btn-link secondary" href="https://login.tailscale.com/admin/dns" target="_blank" rel="noopener">Tailnet DNS</a>
+            <a class="btn-link secondary" href="https://tailscale.com/kb/1019/subnets" target="_blank" rel="noopener">Docs</a>
+          </div>
+        </article>
+
+        <!-- 5. RustDesk ID (hbbs) -->
+        <article class="app-card" data-category="remote" data-search="rustdesk hbbs id rendezvous remote desktop 21115 21116 21118 172.30.0.120">
+          <div class="app-top">
+            <div class="app-title-wrap">
+              <div class="app-icon cat-remote">ID</div>
+              <div>
+                <h3 class="app-name">RustDesk ID Server (hbbs)</h3>
+                <div class="app-image">rustdesk/rustdesk-server:latest</div>
+              </div>
+            </div>
+            <span class="cat-badge cat-remote">Remote Access</span>
+          </div>
+          <p class="app-desc">
+            Self-hosted rendezvous &amp; signaling server for RustDesk remote desktop—like private TeamViewer/AnyDesk that stays strictly on your own hardware.
+          </p>
+          <div class="how-box">
+            <strong>How It Works in This Stack</strong>
+            Enforces encrypted-only connections (<code>-k _</code>) using the keypair in <code>./data/rustdesk/</code> and automatically advertises your relay host (<code>RUSTDESK_RELAY_HOST</code> or <code>HOST_IP</code>) to clients over LAN &amp; Tailscale.
+          </div>
+          <div class="meta-row">
+            <span class="meta-chip">Static IP: 172.30.0.120</span>
+            <span class="meta-chip">21115, 21116/tcp+udp</span>
+            <span class="meta-chip">DNS: rustdesk.<span class="dyn-domain">home.lan</span></span>
+          </div>
+          <div class="link-row">
+            <a class="btn-link" href="#remote">Client Setup Guide</a>
+            <a class="btn-link secondary" href="https://rustdesk.com/docs/en/self-host/" target="_blank" rel="noopener">Docs</a>
+          </div>
+        </article>
+
+        <!-- 6. RustDesk Relay (hbbr) -->
+        <article class="app-card" data-category="remote" data-search="rustdesk hbbr relay remote desktop 21117 21119 172.30.0.121">
+          <div class="app-top">
+            <div class="app-title-wrap">
+              <div class="app-icon cat-remote">RL</div>
+              <div>
+                <h3 class="app-name">RustDesk Relay Server (hbbr)</h3>
+                <div class="app-image">rustdesk/rustdesk-server:latest</div>
+              </div>
+            </div>
+            <span class="cat-badge cat-remote">Remote Access</span>
+          </div>
+          <p class="app-desc">
+            Encrypted relay server that seamlessly bridges RustDesk remote desktop sessions whenever two devices cannot establish a direct peer-to-peer connection.
+          </p>
+          <div class="how-box">
+            <strong>How It Works in This Stack</strong>
+            Shares <code>./data/rustdesk:/root</code> with <code>hbbs</code> so both daemons verify the exact same <code>id_ed25519</code> keypair. Only clients configured with your <code>id_ed25519.pub</code> public key can relay traffic.
+          </div>
+          <div class="meta-row">
+            <span class="meta-chip">Static IP: 172.30.0.121</span>
+            <span class="meta-chip">Port 21117/tcp</span>
+            <span class="meta-chip">Alias: hbbr</span>
+          </div>
+          <div class="link-row">
+            <a class="btn-link" href="#remote">Client Setup Guide</a>
+            <a class="btn-link secondary" href="https://rustdesk.com/docs/en/self-host/rustdesk-server-oss/docker/" target="_blank" rel="noopener">Docs</a>
+          </div>
+        </article>
+
+        <!-- 7. Homepage -->
+        <article class="app-card" data-category="infra" data-search="homepage dashboard startpage widgets 3000">
+          <div class="app-top">
+            <div class="app-title-wrap">
+              <div class="app-icon cat-infra">HP</div>
+              <div>
+                <h3 class="app-name">Homepage</h3>
+                <div class="app-image">ghcr.io/gethomepage/homepage:latest</div>
+              </div>
+            </div>
+            <span class="cat-badge cat-infra">Infrastructure</span>
+          </div>
+          <p class="app-desc">
+            Your unified start page and live status dashboard showing every smart home app, container CPU/RAM usage, and live API widgets in one clean view.
+          </p>
+          <div class="how-box">
+            <strong>How It Works in This Stack</strong>
+            Reads Docker labels via <code>/var/run/docker.sock:ro</code> to auto-discover all services into <em>Smart Home</em>, <em>Media</em>, <em>Remote Access</em>, and <em>Infrastructure</em> rows. Pi-hole &amp; NPM widgets work out of the box.
+          </div>
+          <div class="meta-row">
+            <span class="meta-chip">Port 3000</span>
+            <span class="meta-chip">Internal: homepage:3000</span>
+            <span class="meta-chip">Config: ./data/homepage</span>
+          </div>
+          <div class="link-row">
+            <a class="btn-link" data-url-tpl="http://{HOST_IP}:3000" target="_blank" rel="noopener">Open Direct (:3000)</a>
+            <a class="btn-link secondary" data-url-tpl="http://home.{DOMAIN}" target="_blank" rel="noopener">home.<span class="dyn-domain">home.lan</span></a>
+            <a class="btn-link secondary" href="https://gethomepage.dev/" target="_blank" rel="noopener">Docs</a>
+          </div>
+        </article>
+
+        <!-- 8. Pi-hole v6 -->
+        <article class="app-card" data-category="infra" data-search="pihole pi-hole dns adblocker 53 8053 172.30.0.53 local dns">
+          <div class="app-top">
+            <div class="app-title-wrap">
+              <div class="app-icon cat-infra">PH</div>
+              <div>
+                <h3 class="app-name">Pi-hole v6</h3>
+                <div class="app-image">pihole/pihole:latest</div>
+              </div>
+            </div>
+            <span class="cat-badge cat-infra">Infrastructure</span>
+          </div>
+          <p class="app-desc">
+            Network-wide DNS ad-blocker and local DNS server that blocks trackers across every device at home and resolves friendly <code>*.<span class="dyn-domain">home.lan</span></code> names.
+          </p>
+          <div class="how-box">
+            <strong>How It Works in This Stack</strong>
+            Pre-wired via <code>FTLCONF_dns_hosts</code> to point all 9 local hostnames to <code>HOST_IP</code>, with <code>FTLCONF_dns_listeningMode=ALL</code> and static IP <code>172.30.0.53</code> so Tailscale Split DNS works seamlessly too.
+          </div>
+          <div class="meta-row">
+            <span class="meta-chip">Static IP: 172.30.0.53</span>
+            <span class="meta-chip">DNS 53, UI :8053</span>
+            <span class="meta-chip">Data: ./data/pihole</span>
+          </div>
+          <div class="link-row">
+            <a class="btn-link" data-url-tpl="http://{HOST_IP}:8053/admin" target="_blank" rel="noopener">Open Admin (:8053)</a>
+            <a class="btn-link secondary" data-url-tpl="http://pihole.{DOMAIN}/admin" target="_blank" rel="noopener">pihole.<span class="dyn-domain">home.lan</span></a>
+            <a class="btn-link secondary" href="https://docs.pi-hole.net/" target="_blank" rel="noopener">Docs</a>
+          </div>
+        </article>
+
+        <!-- 9. Nginx Proxy Manager -->
+        <article class="app-card" data-category="infra" data-search="nginx proxy manager npm reverse proxy ssl 80 443 81 172.30.0.100">
+          <div class="app-top">
+            <div class="app-title-wrap">
+              <div class="app-icon cat-infra">NP</div>
+              <div>
+                <h3 class="app-name">Nginx Proxy Manager</h3>
+                <div class="app-image">jc21/nginx-proxy-manager:latest</div>
+              </div>
+            </div>
+            <span class="cat-badge cat-infra">Infrastructure</span>
+          </div>
+          <p class="app-desc">
+            Visual reverse proxy and SSL certificate manager that lets you visit friendly URLs like <code>ha.<span class="dyn-domain">home.lan</span></code> instead of memorizing port numbers.
+          </p>
+          <div class="how-box">
+            <strong>How It Works in This Stack</strong>
+            Owns host ports <code>80</code>/<code>443</code> at static IP <code>172.30.0.100</code>. Both <code>setup.py</code> and <code>start.sh</code>/<code>start.ps1</code> automatically log into its API and register all 8 WebSocket-enabled proxy routes.
+          </div>
+          <div class="meta-row">
+            <span class="meta-chip">Static IP: 172.30.0.100</span>
+            <span class="meta-chip">Ports 80, 443, 81</span>
+            <span class="meta-chip">Default: admin@example.com / changeme</span>
+          </div>
+          <div class="link-row">
+            <a class="btn-link" data-url-tpl="http://{HOST_IP}:81" target="_blank" rel="noopener">Open Admin (:81)</a>
+            <a class="btn-link secondary" data-url-tpl="http://proxy.{DOMAIN}" target="_blank" rel="noopener">proxy.<span class="dyn-domain">home.lan</span></a>
+            <a class="btn-link secondary" href="https://nginxproxymanager.com/guide/" target="_blank" rel="noopener">Docs</a>
+          </div>
+        </article>
+
+        <!-- 10. Portainer CE -->
+        <article class="app-card" data-category="infra" data-search="portainer docker container management stacks images 9443 9000 8000">
+          <div class="app-top">
+            <div class="app-title-wrap">
+              <div class="app-icon cat-infra">PT</div>
+              <div>
+                <h3 class="app-name">Portainer CE</h3>
+                <div class="app-image">portainer/portainer-ce:lts</div>
+              </div>
+            </div>
+            <span class="cat-badge cat-infra">Infrastructure</span>
+          </div>
+          <p class="app-desc">
+            Web-based Docker management GUI for inspecting container logs, restarting services, updating images, managing volumes, and deploying extra stacks.
+          </p>
+          <div class="how-box">
+            <strong>How It Works in This Stack</strong>
+            Connects to the host Docker engine via <code>/var/run/docker.sock</code>. Uses HTTPS on <code>:9443</code> for direct access and HTTP on <code>:9000</code> internally for Nginx Proxy Manager and optional Homepage API widgets.
+          </div>
+          <div class="meta-row">
+            <span class="meta-chip">Port 9443 (HTTPS)</span>
+            <span class="meta-chip">Internal: portainer:9000</span>
+            <span class="meta-chip">Data: ./data/portainer</span>
+          </div>
+          <div class="link-row">
+            <a class="btn-link" data-url-tpl="https://{HOST_IP}:9443" target="_blank" rel="noopener">Open Direct (:9443)</a>
+            <a class="btn-link secondary" data-url-tpl="http://portainer.{DOMAIN}" target="_blank" rel="noopener">portainer.<span class="dyn-domain">home.lan</span></a>
+            <a class="btn-link secondary" href="https://docs.portainer.io/" target="_blank" rel="noopener">Docs</a>
+          </div>
+        </article>
+
+        <!-- 11. Uptime Kuma v2 -->
+        <article class="app-card" data-category="infra" data-search="uptime kuma monitoring health alerts status 3001">
+          <div class="app-top">
+            <div class="app-title-wrap">
+              <div class="app-icon cat-infra">UK</div>
+              <div>
+                <h3 class="app-name">Uptime Kuma v2</h3>
+                <div class="app-image">louislam/uptime-kuma:2</div>
+              </div>
+            </div>
+            <span class="cat-badge cat-infra">Infrastructure</span>
+          </div>
+          <p class="app-desc">
+            Self-hosted uptime monitor with sleek status pages and instant notifications (Discord, Pushover, email, Telegram, etc.) if any service or container goes down.
+          </p>
+          <div class="how-box">
+            <strong>How It Works in This Stack</strong>
+            Mounts <code>/var/run/docker.sock:ro</code> for native Docker container health checks, and can ping every HTTP app plus TCP ports <code>rustdesk-hbbs:21116</code> and <code>rustdesk-hbbr:21117</code> over the internal bridge.
+          </div>
+          <div class="meta-row">
+            <span class="meta-chip">Port 3001</span>
+            <span class="meta-chip">Internal: uptime-kuma:3001</span>
+            <span class="meta-chip">Data: ./data/uptime-kuma</span>
+          </div>
+          <div class="link-row">
+            <a class="btn-link" data-url-tpl="http://{HOST_IP}:3001" target="_blank" rel="noopener">Open Direct (:3001)</a>
+            <a class="btn-link secondary" data-url-tpl="http://uptime.{DOMAIN}" target="_blank" rel="noopener">uptime.<span class="dyn-domain">home.lan</span></a>
+            <a class="btn-link secondary" href="https://github.com/louislam/uptime-kuma/wiki" target="_blank" rel="noopener">Docs</a>
+          </div>
+        </article>
+
+        <!-- 12. FileBrowser -->
+        <article class="app-card" data-category="tools" data-search="filebrowser files upload media jellyfin 8085">
+          <div class="app-top">
+            <div class="app-title-wrap">
+              <div class="app-icon cat-tools">FB</div>
+              <div>
+                <h3 class="app-name">FileBrowser</h3>
+                <div class="app-image">filebrowser/filebrowser:latest</div>
+              </div>
+            </div>
+            <span class="cat-badge cat-tools">Tools &amp; Files</span>
+          </div>
+          <p class="app-desc">
+            Clean web file manager for uploading, renaming, and organizing movies, TV shows, and files straight from any browser without setting up network shares.
+          </p>
+          <div class="how-box">
+            <strong>How It Works in This Stack</strong>
+            Mounts your shared <code>MEDIA_PATH</code> directly to <code>/srv</code> so anything uploaded appears immediately in Jellyfin. First-boot random admin password is printed by <code>setup.py</code> (or <code>docker logs filebrowser</code>).
+          </div>
+          <div class="meta-row">
+            <span class="meta-chip">Port 8085</span>
+            <span class="meta-chip">Internal: filebrowser:80</span>
+            <span class="meta-chip">Root: MEDIA_PATH</span>
+          </div>
+          <div class="link-row">
+            <a class="btn-link" data-url-tpl="http://{HOST_IP}:8085" target="_blank" rel="noopener">Open Direct (:8085)</a>
+            <a class="btn-link secondary" data-url-tpl="http://files.{DOMAIN}" target="_blank" rel="noopener">files.<span class="dyn-domain">home.lan</span></a>
+            <a class="btn-link secondary" href="https://filebrowser.org/" target="_blank" rel="noopener">Docs</a>
+          </div>
+        </article>
+
+        <!-- 13. Stirling-PDF -->
+        <article class="app-card" data-category="tools" data-search="stirling pdf merge split compress sign ocr 8086 tools">
+          <div class="app-top">
+            <div class="app-title-wrap">
+              <div class="app-icon cat-tools">PDF</div>
+              <div>
+                <h3 class="app-name">Stirling-PDF</h3>
+                <div class="app-image">stirlingtools/stirling-pdf:latest</div>
+              </div>
+            </div>
+            <span class="cat-badge cat-tools">Tools &amp; Files</span>
+          </div>
+          <p class="app-desc">
+            Private, locally hosted Swiss-army knife for PDFs—merge, split, rotate, compress, convert, OCR, and sign documents without uploading sensitive files online.
+          </p>
+          <div class="how-box">
+            <strong>How It Works in This Stack</strong>
+            Pre-tuned for an 8 GB RAM NUC (<code>JAVA_OPTS=-Xmx768m</code>, <code>mem_limit: 1536m</code>) with no login friction on your private LAN/Tailscale network.
+          </div>
+          <div class="meta-row">
+            <span class="meta-chip">Port 8086</span>
+            <span class="meta-chip">Internal: stirling-pdf:8080</span>
+            <span class="meta-chip">RAM Cap: 1.5 GB</span>
+          </div>
+          <div class="link-row">
+            <a class="btn-link" data-url-tpl="http://{HOST_IP}:8086" target="_blank" rel="noopener">Open Direct (:8086)</a>
+            <a class="btn-link secondary" data-url-tpl="http://pdf.{DOMAIN}" target="_blank" rel="noopener">pdf.<span class="dyn-domain">home.lan</span></a>
+            <a class="btn-link secondary" href="https://docs.stirlingpdf.com/" target="_blank" rel="noopener">Docs</a>
+          </div>
+        </article>
+
+        <!-- 14. Beszel (Hub + Agent) -->
+        <article class="app-card" data-category="infra" data-search="beszel metrics telemetry cpu ram disk temperature monitoring 8090">
+          <div class="app-top">
+            <div class="app-title-wrap">
+              <div class="app-icon cat-infra">BZ</div>
+              <div>
+                <h3 class="app-name">Beszel (Hub + Agent)</h3>
+                <div class="app-image">henrygd/beszel + henrygd/beszel-agent</div>
+              </div>
+            </div>
+            <span class="cat-badge cat-infra">Infrastructure</span>
+          </div>
+          <p class="app-desc">
+            Lightweight server &amp; container telemetry dashboard showing historical CPU, RAM, disk space, network throughput, CPU temperatures, and threshold alerts.
+          </p>
+          <div class="how-box">
+            <strong>How It Works in This Stack</strong>
+            Complements Uptime Kuma: Uptime Kuma tracks service availability, while Beszel tracks hardware &amp; container health via a fast local Unix socket (<code>/beszel_socket/beszel.sock</code>).
+          </div>
+          <div class="meta-row">
+            <span class="meta-chip">Port 8090 (2 containers)</span>
+            <span class="meta-chip">Socket: /beszel_socket/beszel.sock</span>
+            <span class="meta-chip">Data: ./data/beszel</span>
+          </div>
+          <div class="link-row">
+            <a class="btn-link" data-url-tpl="http://{HOST_IP}:8090" target="_blank" rel="noopener">Open Direct (:8090)</a>
+            <a class="btn-link secondary" data-url-tpl="http://metrics.{DOMAIN}" target="_blank" rel="noopener">metrics.<span class="dyn-domain">home.lan</span></a>
+            <a class="btn-link secondary" href="https://beszel.dev/guide/getting-started" target="_blank" rel="noopener">Docs</a>
+          </div>
+        </article>
+
+        <!-- 15. Dozzle -->
+        <article class="app-card" data-category="infra" data-search="dozzle logs docker live viewer troubleshooting 8888">
+          <div class="app-top">
+            <div class="app-title-wrap">
+              <div class="app-icon cat-infra">DZ</div>
+              <div>
+                <h3 class="app-name">Dozzle</h3>
+                <div class="app-image">amir20/dozzle:latest</div>
+              </div>
+            </div>
+            <span class="cat-badge cat-infra">Infrastructure</span>
+          </div>
+          <p class="app-desc">
+            Ultra-lightweight (~15 MB RAM) real-time browser log viewer with instant search and filtering across every running Docker container.
+          </p>
+          <div class="how-box">
+            <strong>How It Works in This Stack</strong>
+            Mounts <code>/var/run/docker.sock:ro</code> read-only with analytics disabled (<code>DOZZLE_NO_ANALYTICS=true</code>) for fast, safe troubleshooting without opening SSH or Portainer.
+          </div>
+          <div class="meta-row">
+            <span class="meta-chip">Port 8888</span>
+            <span class="meta-chip">Internal: dozzle:8080</span>
+            <span class="meta-chip">Read-Only Socket</span>
+          </div>
+          <div class="link-row">
+            <a class="btn-link" data-url-tpl="http://{HOST_IP}:8888" target="_blank" rel="noopener">Open Direct (:8888)</a>
+            <a class="btn-link secondary" data-url-tpl="http://logs.{DOMAIN}" target="_blank" rel="noopener">logs.<span class="dyn-domain">home.lan</span></a>
+            <a class="btn-link secondary" href="https://dozzle.dev/" target="_blank" rel="noopener">Docs</a>
+          </div>
+        </article>
+
+        <!-- 16. Diun -->
+        <article class="app-card" data-category="infra" data-search="diun updates notifier docker image watch daily">
+          <div class="app-top">
+            <div class="app-title-wrap">
+              <div class="app-icon cat-infra">DN</div>
+              <div>
+                <h3 class="app-name">Diun (Update Notifier)</h3>
+                <div class="app-image">crazymax/diun:latest</div>
+              </div>
+            </div>
+            <span class="cat-badge cat-infra">Infrastructure</span>
+          </div>
+          <p class="app-desc">
+            Background watcher that checks container registries once a day and alerts you when new image versions are available—without blindly auto-restarting services.
+          </p>
+          <div class="how-box">
+            <strong>How It Works in This Stack</strong>
+            Pre-configured with <code>DIUN_PROVIDERS_DOCKER_WATCHBYDEFAULT=true</code> to watch all 17 containers daily at 8:00 AM. Add a Discord or Ntfy webhook in <code>.env</code> to receive push notifications.
+          </div>
+          <div class="meta-row">
+            <span class="meta-chip">Background Daemon</span>
+            <span class="meta-chip">Schedule: 0 8 * * *</span>
+            <span class="meta-chip">Data: ./data/diun</span>
+          </div>
+          <div class="link-row">
+            <a class="btn-link secondary" href="https://crazymax.dev/diun/" target="_blank" rel="noopener">Docs</a>
+          </div>
+        </article>
+
+        <!-- 17. Immich (Optional) -->
+        <article class="app-card" data-category="media" data-optional="true" data-search="immich photos backup google photos gallery 2283 optional profile">
+          <div class="app-top">
+            <div class="app-title-wrap">
+              <div class="app-icon cat-media">IM</div>
+              <div>
+                <h3 class="app-name">Immich Photos</h3>
+                <div class="app-image">ghcr.io/immich-app/immich-server:release</div>
+              </div>
+            </div>
+            <span class="cat-badge cat-media">Optional &bull; Media</span>
+          </div>
+          <p class="app-desc">
+            Self-hosted Google Photos replacement with automatic mobile photo/video backup, AI face &amp; object search, and shared family albums.
+          </p>
+          <div class="how-box">
+            <strong>Optional Profile: <code>immich</code> (4 containers, ~1.5&ndash;2 GB RAM)</strong>
+            OFF by default. Enable with <code>python3 setup.py --apps</code> (auto-generates DB password and wires Valkey + Postgres VectorChord).
+          </div>
+          <div class="meta-row">
+            <span class="meta-chip">Port 2283</span>
+            <span class="meta-chip">Profile: immich</span>
+            <span class="meta-chip">Library: IMMICH_UPLOAD_PATH</span>
+          </div>
+          <div class="link-row">
+            <a class="btn-link" data-url-tpl="http://{HOST_IP}:2283" target="_blank" rel="noopener">Open Direct (:2283)</a>
+            <a class="btn-link secondary" data-url-tpl="http://photos.{DOMAIN}" target="_blank" rel="noopener">photos.<span class="dyn-domain">home.lan</span></a>
+            <a class="btn-link secondary" href="https://immich.app/docs/" target="_blank" rel="noopener">Docs</a>
+          </div>
+        </article>
+
+        <!-- 18. Vaultwarden (Optional) -->
+        <article class="app-card" data-category="tools" data-optional="true" data-search="vaultwarden bitwarden password manager vault 8222 optional profile">
+          <div class="app-top">
+            <div class="app-title-wrap">
+              <div class="app-icon cat-tools">VW</div>
+              <div>
+                <h3 class="app-name">Vaultwarden</h3>
+                <div class="app-image">vaultwarden/server:alpine</div>
+              </div>
+            </div>
+            <span class="cat-badge cat-tools">Optional &bull; Tools</span>
+          </div>
+          <p class="app-desc">
+            Ultra-lightweight (~30 MB RAM) self-hosted Bitwarden server compatible with all official Bitwarden phone apps and browser extensions.
+          </p>
+          <div class="how-box">
+            <strong>Optional Profile: <code>vaultwarden</code> (~30 MB RAM)</strong>
+            OFF by default. Browsers require HTTPS (via NPM SSL or Tailscale Serve) to log into the Web Vault. Flip <code>VAULTWARDEN_SIGNUPS=false</code> in <code>.env</code> after creating family accounts.
+          </div>
+          <div class="meta-row">
+            <span class="meta-chip">Port 8222</span>
+            <span class="meta-chip">Profile: vaultwarden</span>
+            <span class="meta-chip">Data: ./data/vaultwarden</span>
+          </div>
+          <div class="link-row">
+            <a class="btn-link" data-url-tpl="http://{HOST_IP}:8222" target="_blank" rel="noopener">Open Direct (:8222)</a>
+            <a class="btn-link secondary" data-url-tpl="http://vault.{DOMAIN}" target="_blank" rel="noopener">vault.<span class="dyn-domain">home.lan</span></a>
+            <a class="btn-link secondary" href="https://github.com/dani-garcia/vaultwarden/wiki" target="_blank" rel="noopener">Docs</a>
+          </div>
+        </article>
+
+        <!-- 19. Mealie (Optional) -->
+        <article class="app-card" data-category="tools" data-optional="true" data-search="mealie recipes cooking meal planner grocery 9925 optional profile">
+          <div class="app-top">
+            <div class="app-title-wrap">
+              <div class="app-icon cat-tools">ML</div>
+              <div>
+                <h3 class="app-name">Mealie</h3>
+                <div class="app-image">ghcr.io/mealie-recipes/mealie:latest</div>
+              </div>
+            </div>
+            <span class="cat-badge cat-tools">Optional &bull; Tools</span>
+          </div>
+          <p class="app-desc">
+            Self-hosted family recipe book, meal planner, and grocery list—paste any recipe URL to strip out blog clutter and ads automatically.
+          </p>
+          <div class="how-box">
+            <strong>Optional Profile: <code>mealie</code> (~120 MB RAM)</strong>
+            OFF by default. Pre-configured with built-in SQLite in <code>./data/mealie</code> so it needs zero external database containers.
+          </div>
+          <div class="meta-row">
+            <span class="meta-chip">Port 9925</span>
+            <span class="meta-chip">Profile: mealie</span>
+            <span class="meta-chip">Data: ./data/mealie</span>
+          </div>
+          <div class="link-row">
+            <a class="btn-link" data-url-tpl="http://{HOST_IP}:9925" target="_blank" rel="noopener">Open Direct (:9925)</a>
+            <a class="btn-link secondary" data-url-tpl="http://recipes.{DOMAIN}" target="_blank" rel="noopener">recipes.<span class="dyn-domain">home.lan</span></a>
+            <a class="btn-link secondary" href="https://docs.mealie.io/" target="_blank" rel="noopener">Docs</a>
+          </div>
+        </article>
+
+        <!-- 20. Paperless-ngx (Optional) -->
+        <article class="app-card" data-category="tools" data-optional="true" data-search="paperless ngx documents ocr scanner receipts pdf archive 8010 optional profile">
+          <div class="app-top">
+            <div class="app-title-wrap">
+              <div class="app-icon cat-tools">PL</div>
+              <div>
+                <h3 class="app-name">Paperless-ngx</h3>
+                <div class="app-image">ghcr.io/paperless-ngx/paperless-ngx:latest</div>
+              </div>
+            </div>
+            <span class="cat-badge cat-tools">Optional &bull; Tools</span>
+          </div>
+          <p class="app-desc">
+            Document scanner &amp; searchable archive for receipts, tax papers, warranties, and manuals—with automatic OCR text recognition and tagging.
+          </p>
+          <div class="how-box">
+            <strong>Optional Profile: <code>paperless</code> (2 containers, ~400 MB RAM)</strong>
+            OFF by default. Drop PDFs or scans into <code>./data/paperless/consume</code> for automatic OCR. <code>setup.py --apps</code> auto-generates your secret key &amp; admin password.
+          </div>
+          <div class="meta-row">
+            <span class="meta-chip">Port 8010</span>
+            <span class="meta-chip">Profile: paperless</span>
+            <span class="meta-chip">Inbox: ./data/paperless/consume</span>
+          </div>
+          <div class="link-row">
+            <a class="btn-link" data-url-tpl="http://{HOST_IP}:8010" target="_blank" rel="noopener">Open Direct (:8010)</a>
+            <a class="btn-link secondary" data-url-tpl="http://docs.{DOMAIN}" target="_blank" rel="noopener">docs.<span class="dyn-domain">home.lan</span></a>
+            <a class="btn-link secondary" href="https://docs.paperless-ngx.com/" target="_blank" rel="noopener">Docs</a>
+          </div>
+        </article>
+
+        <!-- 21. Mosquitto + Zigbee2MQTT (Optional) -->
+        <article class="app-card" data-category="smart" data-optional="true" data-search="zigbee zigbee2mqtt mosquitto mqtt iot sensors bulbs 8081 1883 optional profile">
+          <div class="app-top">
+            <div class="app-title-wrap">
+              <div class="app-icon cat-smart">ZB</div>
+              <div>
+                <h3 class="app-name">Mosquitto + Zigbee2MQTT</h3>
+                <div class="app-image">eclipse-mosquitto:2 + koenkk/zigbee2mqtt</div>
+              </div>
+            </div>
+            <span class="cat-badge cat-smart">Optional &bull; Smart Home</span>
+          </div>
+          <p class="app-desc">
+            Local MQTT broker and Zigbee hub that lets Home Assistant talk directly to thousands of Zigbee bulbs, plugs, and sensors without cloud hubs.
+          </p>
+          <div class="how-box">
+            <strong>Optional Profile: <code>zigbee</code> (2 containers, ~90 MB RAM)</strong>
+            Pre-wired in <code>data/mosquitto/config/mosquitto.conf</code> and <code>data/zigbee2mqtt/configuration.yaml</code>. Point Home Assistant MQTT integration to <code>mosquitto:1883</code>.
+          </div>
+          <div class="meta-row">
+            <span class="meta-chip">UI :8081 &bull; MQTT :1883</span>
+            <span class="meta-chip">Profile: zigbee</span>
+            <span class="meta-chip">Broker: mosquitto:1883</span>
+          </div>
+          <div class="link-row">
+            <a class="btn-link" data-url-tpl="http://{HOST_IP}:8081" target="_blank" rel="noopener">Open Direct (:8081)</a>
+            <a class="btn-link secondary" data-url-tpl="http://zigbee.{DOMAIN}" target="_blank" rel="noopener">zigbee.<span class="dyn-domain">home.lan</span></a>
+            <a class="btn-link secondary" href="https://www.zigbee2mqtt.io/" target="_blank" rel="noopener">Docs</a>
+          </div>
+        </article>
+
+        <!-- 22. Frigate NVR (Optional) -->
+        <article class="app-card" data-category="smart" data-optional="true" data-search="frigate nvr security cameras ai person detection rtsp 5000 8971 optional profile">
+          <div class="app-top">
+            <div class="app-title-wrap">
+              <div class="app-icon cat-smart">FR</div>
+              <div>
+                <h3 class="app-name">Frigate NVR</h3>
+                <div class="app-image">ghcr.io/blakeblackshear/frigate:stable</div>
+              </div>
+            </div>
+            <span class="cat-badge cat-smart">Optional &bull; Smart Home</span>
+          </div>
+          <p class="app-desc">
+            Local AI security camera NVR with real-time person, car, and package detection, 24/7 recording, and deep Home Assistant notification triggers.
+          </p>
+          <div class="how-box">
+            <strong>Optional Profile: <code>frigate</code> (+ auto-starts Mosquitto)</strong>
+            Starter config in <code>data/frigate/config/config.yml</code> is pre-wired to <code>mosquitto:1883</code>. Uncomment Intel QuickSync <code>/dev/dri</code> or USB Coral TPU in <code>docker-compose.yml</code> on Linux.
+          </div>
+          <div class="meta-row">
+            <span class="meta-chip">Ports 5000, 8971, 8554, 8555</span>
+            <span class="meta-chip">Profile: frigate</span>
+            <span class="meta-chip">Config: ./data/frigate/config</span>
+          </div>
+          <div class="link-row">
+            <a class="btn-link" data-url-tpl="http://{HOST_IP}:5000" target="_blank" rel="noopener">Open Direct (:5000)</a>
+            <a class="btn-link secondary" data-url-tpl="http://cameras.{DOMAIN}" target="_blank" rel="noopener">cameras.<span class="dyn-domain">home.lan</span></a>
+            <a class="btn-link secondary" href="https://docs.frigate.video/" target="_blank" rel="noopener">Docs</a>
+          </div>
+        </article>
+
+        <!-- 23. Scrypted (Optional) -->
+        <article class="app-card" data-category="smart" data-optional="true" data-search="scrypted homekit secure video cameras google home bridge 10443 11080 optional profile">
+          <div class="app-top">
+            <div class="app-title-wrap">
+              <div class="app-icon cat-smart">SC</div>
+              <div>
+                <h3 class="app-name">Scrypted</h3>
+                <div class="app-image">ghcr.io/koush/scrypted:latest</div>
+              </div>
+            </div>
+            <span class="cat-badge cat-smart">Optional &bull; Smart Home</span>
+          </div>
+          <p class="app-desc">
+            Ultra-fast local camera bridge that brings standard RTSP/ONVIF/Ring/UniFi security cameras into Apple HomeKit Secure Video and Google Home.
+          </p>
+          <div class="how-box">
+            <strong>Optional Profile: <code>scrypted</code> (~150 MB RAM)</strong>
+            OFF by default. On Linux, uncomment <code>network_mode: host</code> under <code>scrypted</code> for fastest HomeKit mDNS discovery.
+          </div>
+          <div class="meta-row">
+            <span class="meta-chip">HTTPS :10443 &bull; HTTP :11080</span>
+            <span class="meta-chip">Profile: scrypted</span>
+            <span class="meta-chip">Data: ./data/scrypted</span>
+          </div>
+          <div class="link-row">
+            <a class="btn-link" data-url-tpl="https://{HOST_IP}:10443" target="_blank" rel="noopener">Open Direct (:10443)</a>
+            <a class="btn-link secondary" data-url-tpl="http://scrypted.{DOMAIN}" target="_blank" rel="noopener">scrypted.<span class="dyn-domain">home.lan</span></a>
+            <a class="btn-link secondary" href="https://docs.scrypted.app/" target="_blank" rel="noopener">Docs</a>
+          </div>
+        </article>
+
+        <!-- 24. Audiobookshelf (Optional) -->
+        <article class="app-card" data-category="media" data-optional="true" data-search="audiobookshelf audiobooks podcasts books 13378 optional profile">
+          <div class="app-top">
+            <div class="app-title-wrap">
+              <div class="app-icon cat-media">AB</div>
+              <div>
+                <h3 class="app-name">Audiobookshelf</h3>
+                <div class="app-image">ghcr.io/advplyr/audiobookshelf:latest</div>
+              </div>
+            </div>
+            <span class="cat-badge cat-media">Optional &bull; Media</span>
+          </div>
+          <p class="app-desc">
+            Self-hosted audiobook and podcast server with clean iOS &amp; Android apps, chapter tracking, and synced listening progress across all your devices.
+          </p>
+          <div class="how-box">
+            <strong>Optional Profile: <code>audiobookshelf</code> (~80 MB RAM)</strong>
+            OFF by default. Pre-mounted to <code>MEDIA_PATH/audiobooks</code> and <code>MEDIA_PATH/podcasts</code> so you can upload books straight via FileBrowser!
+          </div>
+          <div class="meta-row">
+            <span class="meta-chip">Port 13378</span>
+            <span class="meta-chip">Profile: audiobookshelf</span>
+            <span class="meta-chip">Media: MEDIA_PATH/audiobooks</span>
+          </div>
+          <div class="link-row">
+            <a class="btn-link" data-url-tpl="http://{HOST_IP}:13378" target="_blank" rel="noopener">Open Direct (:13378)</a>
+            <a class="btn-link secondary" data-url-tpl="http://books.{DOMAIN}" target="_blank" rel="noopener">books.<span class="dyn-domain">home.lan</span></a>
+            <a class="btn-link secondary" href="https://www.audiobookshelf.org/docs/" target="_blank" rel="noopener">Docs</a>
+          </div>
+        </article>
+
+        <!-- 25. Jellyseerr (Optional) -->
+        <article class="app-card" data-category="media" data-optional="true" data-search="jellyseerr requests movies tv jellyfin 5055 optional profile">
+          <div class="app-top">
+            <div class="app-title-wrap">
+              <div class="app-icon cat-media">JS</div>
+              <div>
+                <h3 class="app-name">Jellyseerr</h3>
+                <div class="app-image">fallenbagel/jellyseerr:latest</div>
+              </div>
+            </div>
+            <span class="cat-badge cat-media">Optional &bull; Media</span>
+          </div>
+          <p class="app-desc">
+            Netflix-style discovery &amp; request portal where family members can browse trending movies/shows and request new titles for Jellyfin with one click.
+          </p>
+          <div class="how-box">
+            <strong>Optional Profile: <code>jellyseerr</code> (~120 MB RAM)</strong>
+            OFF by default. Sign in with your Jellyfin account and point Jellyseerr internally to <code>http://jellyfin:8096</code> during first-boot setup.
+          </div>
+          <div class="meta-row">
+            <span class="meta-chip">Port 5055</span>
+            <span class="meta-chip">Profile: jellyseerr</span>
+            <span class="meta-chip">Data: ./data/jellyseerr</span>
+          </div>
+          <div class="link-row">
+            <a class="btn-link" data-url-tpl="http://{HOST_IP}:5055" target="_blank" rel="noopener">Open Direct (:5055)</a>
+            <a class="btn-link secondary" data-url-tpl="http://requests.{DOMAIN}" target="_blank" rel="noopener">requests.<span class="dyn-domain">home.lan</span></a>
+            <a class="btn-link secondary" href="https://docs.jellyseerr.dev/" target="_blank" rel="noopener">Docs</a>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Architecture Diagram -->
+    <section id="architecture">
+      <div class="section-head">
+        <div>
+          <h2>How Everything Connects</h2>
+          <p class="section-sub">Traffic flow for home LAN devices and remote Tailscale devices across the pinned <code>smarthome</code> bridge (<code>172.30.0.0/24</code>).</p>
+        </div>
+      </div>
+      <div class="diagram-card">
+        <svg viewBox="0 0 980 390" role="img" aria-label="Smart Home Box Network Architecture Diagram">
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+            </marker>
+            <marker id="arrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+            </marker>
+            <marker id="arrowPurple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#a78bfa" />
+            </marker>
+          </defs>
+
+          <!-- Outer Docker Subnet Box -->
+          <rect x="255" y="16" width="708" height="358" rx="16" fill="rgba(56,189,248,0.06)" stroke="#334155" stroke-width="1.5" stroke-dasharray="6 5" />
+          <text x="275" y="42" fill="#94a3b8" font-size="13" font-weight="700">Docker Bridge Network: smarthome (172.30.0.0/24)</text>
+
+          <!-- Left Clients -->
+          <rect x="16" y="48" width="188" height="104" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5" />
+          <text x="32" y="76" fill="#f1f5f9" font-size="14" font-weight="700">Home LAN Devices</text>
+          <text x="32" y="98" fill="#94a3b8" font-size="12">Phones, TVs, Laptops</text>
+          <text x="32" y="118" fill="#38bdf8" font-size="11.5">*.home.lan or HOST_IP</text>
+          <text x="32" y="136" fill="#94a3b8" font-size="11">Direct LAN / Wi-Fi</text>
+
+          <rect x="16" y="218" width="188" height="114" rx="12" fill="#1e293b" stroke="#34d399" stroke-width="1.5" />
+          <text x="32" y="246" fill="#f1f5f9" font-size="14" font-weight="700">Remote Devices</text>
+          <text x="32" y="268" fill="#94a3b8" font-size="12">Away from home</text>
+          <text x="32" y="288" fill="#34d399" font-size="11.5">Encrypted Tailscale VPN</text>
+          <text x="32" y="308" fill="#94a3b8" font-size="11">Zero router ports opened</text>
+
+          <!-- Entry Gateways inside Docker -->
+          <rect x="278" y="62" width="190" height="72" rx="11" fill="#162033" stroke="#fbbf24" stroke-width="1.4" />
+          <text x="294" y="88" fill="#f1f5f9" font-size="13.5" font-weight="700">Pi-hole v6 (DNS)</text>
+          <text x="294" y="108" fill="#fbbf24" font-size="11.5">172.30.0.53 &bull; :53 / :8053</text>
+          <text x="294" y="124" fill="#94a3b8" font-size="11">Resolves *.home.lan</text>
+
+          <rect x="278" y="156" width="190" height="74" rx="11" fill="#162033" stroke="#38bdf8" stroke-width="1.4" />
+          <text x="294" y="182" fill="#f1f5f9" font-size="13.5" font-weight="700">Nginx Proxy Manager</text>
+          <text x="294" y="202" fill="#38bdf8" font-size="11.5">172.30.0.100 &bull; :80 / :443</text>
+          <text x="294" y="218" fill="#94a3b8" font-size="11">Routes all 8 Web UIs</text>
+
+          <rect x="278" y="254" width="190" height="86" rx="11" fill="#162033" stroke="#34d399" stroke-width="1.4" />
+          <text x="294" y="280" fill="#f1f5f9" font-size="13.5" font-weight="700">Tailscale Router</text>
+          <text x="294" y="300" fill="#34d399" font-size="11.5">172.30.0.250 (TUN mode)</text>
+          <text x="294" y="317" fill="#94a3b8" font-size="11">Advertises 172.30.0.0/24</text>
+          <text x="294" y="331" fill="#94a3b8" font-size="11">+ LAN subnet (+ Exit Node)</text>
+
+          <!-- Right Services Column 1 -->
+          <rect x="530" y="62" width="185" height="58" rx="10" fill="#162033" stroke="#38bdf8" stroke-width="1.2" />
+          <text x="544" y="86" fill="#f1f5f9" font-size="13" font-weight="700">Home Assistant</text>
+          <text x="544" y="106" fill="#94a3b8" font-size="11.5">homeassistant:8123</text>
+
+          <rect x="530" y="136" width="185" height="58" rx="10" fill="#162033" stroke="#a78bfa" stroke-width="1.2" />
+          <text x="544" y="160" fill="#f1f5f9" font-size="13" font-weight="700">Jellyfin Media</text>
+          <text x="544" y="180" fill="#94a3b8" font-size="11.5">jellyfin:8096</text>
+
+          <rect x="530" y="210" width="185" height="58" rx="10" fill="#162033" stroke="#fbbf24" stroke-width="1.2" />
+          <text x="544" y="234" fill="#f1f5f9" font-size="13" font-weight="700">Homepage &amp; Ops</text>
+          <text x="544" y="254" fill="#94a3b8" font-size="11.5">homepage, portainer, kuma</text>
+
+          <rect x="530" y="284" width="185" height="68" rx="10" fill="#162033" stroke="#34d399" stroke-width="1.2" />
+          <text x="544" y="308" fill="#f1f5f9" font-size="13" font-weight="700">RustDesk hbbs</text>
+          <text x="544" y="326" fill="#34d399" font-size="11">172.30.0.120 &bull; :21115-18</text>
+          <text x="544" y="342" fill="#94a3b8" font-size="11">ID Server (-k _)</text>
+
+          <!-- Right Services Column 2 -->
+          <rect x="758" y="136" width="184" height="58" rx="10" fill="#162033" stroke="#a78bfa" stroke-width="1.2" />
+          <text x="772" y="160" fill="#f1f5f9" font-size="13" font-weight="700">Rebel IPTV</text>
+          <text x="772" y="180" fill="#a78bfa" font-size="11.5">iptv:8080 (M3U/EPG)</text>
+
+          <rect x="758" y="284" width="184" height="68" rx="10" fill="#162033" stroke="#34d399" stroke-width="1.2" />
+          <text x="772" y="308" fill="#f1f5f9" font-size="13" font-weight="700">RustDesk hbbr</text>
+          <text x="772" y="326" fill="#34d399" font-size="11">172.30.0.121 &bull; :21117/19</text>
+          <text x="772" y="342" fill="#94a3b8" font-size="11">Encrypted Relay (-k _)</text>
+
+          <!-- Arrows -->
+          <line x1="204" y1="88" x2="274" y2="96" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#arrow)" />
+          <line x1="204" y1="118" x2="274" y2="188" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#arrow)" />
+          <line x1="204" y1="280" x2="274" y2="294" stroke="#34d399" stroke-width="2" marker-end="url(#arrowGreen)" />
+          <path d="M 373 254 L 373 234" stroke="#34d399" stroke-width="1.8" marker-end="url(#arrowGreen)" />
+          <path d="M 468 296 L 526 315" stroke="#34d399" stroke-width="1.8" marker-end="url(#arrowGreen)" />
+
+          <!-- NPM fan-out -->
+          <path d="M 468 182 L 526 94" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#arrow)" />
+          <path d="M 468 190 L 526 165" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#arrow)" />
+          <path d="M 468 202 L 526 236" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#arrow)" />
+
+          <!-- Internal pairings -->
+          <line x1="758" y1="165" x2="720" y2="165" stroke="#a78bfa" stroke-width="1.8" marker-end="url(#arrowPurple)" />
+          <line x1="715" y1="318" x2="753" y2="318" stroke="#34d399" stroke-width="1.8" marker-end="url(#arrowGreen)" />
+        </svg>
+      </div>
+    </section>
+
+    <!-- Quick Start -->
+    <section id="quickstart">
+      <div class="section-head">
+        <div>
+          <h2>Quick Start</h2>
+          <p class="section-sub">Use the OS-agnostic interactive wizard (<code>setup.py</code>) to configure <code>.env</code>, start all 17 containers, and auto-wire everything.</p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="tabs" role="tablist">
+          <button class="tab-btn active" data-tab="os-ssh-nuc" type="button">Fresh Linux / NUC (SSH)</button>
+          <button class="tab-btn" data-tab="os-mac-linux" type="button">macOS / Linux (Local)</button>
+          <button class="tab-btn" data-tab="os-windows" type="button">Windows</button>
+          <button class="tab-btn" data-tab="os-flags" type="button">Useful Flags &amp; Commands</button>
+        </div>
+
+        <div class="tab-pane active" id="os-ssh-nuc">
+          <p><strong>1-Command Fresh Ubuntu/Debian NUC Setup over SSH</strong> (installs Docker, fixes Port 53, enables IP forwarding, clones <code>jackcreager/homelab</code>, and starts the Web Setup Wizard):</p>
+          <div class="code-wrap">
+            <pre># 1. From your laptop, SSH into the NUC with a secure local tunnel:
+ssh -L 8765:127.0.0.1:8765 user@&lt;NUC-IP&gt;
+
+# 2. On the NUC, run the 1-command bootstrap + Web Setup Wizard:
+curl -fsSL https://raw.githubusercontent.com/jackcreager/homelab/main/bootstrap.sh | bash -s -- --web
+
+# 3. Open http://127.0.0.1:8765 in your laptop's browser!</pre>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <p>Prefer pure terminal setup over SSH? Run <code>bootstrap.sh</code> without <code>--web</code>, then <code>cd ~/homelab &amp;&amp; python3 setup.py</code>.</p>
+        </div>
+
+        <div class="tab-pane" id="os-mac-linux">
+          <p>Launch the <strong>Web Setup Wizard</strong> in your browser (recommended, zero pip installs) or use the terminal wizard:</p>
+          <div class="code-wrap">
+            <pre>cd homelab
+python3 setup.py --web   # Opens browser UI at http://127.0.0.1:8765
+# or terminal mode:
+python3 setup.py</pre>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <p>Or, if you already edited <code>.env</code> manually, launch &amp; wire with:</p>
+          <div class="code-wrap">
+            <pre>./start.sh</pre>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+        </div>
+
+        <div class="tab-pane" id="os-windows">
+          <p>Launch the <strong>Web Setup Wizard</strong> in your browser or use the terminal wizard in PowerShell / Command Prompt:</p>
+          <div class="code-wrap">
+            <pre>cd homelab
+python setup.py --web    # Opens browser UI at http://127.0.0.1:8765
+# or terminal mode:
+python setup.py</pre>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <p>Or, if you already edited <code>.env</code> manually, launch &amp; wire in PowerShell with:</p>
+          <div class="code-wrap">
+            <pre>.\start.ps1</pre>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+        </div>
+
+        <div class="tab-pane" id="os-flags">
+          <p>Handy commands anytime you update <code>.env</code> or want to check status:</p>
+          <div class="code-wrap">
+            <pre># Launch browser-based local Web Setup Wizard (127.0.0.1:8765)
+python3 setup.py --web
+
+# Toggle optional add-on apps (COMPOSE_PROFILES) on/off anytime &amp; apply immediately
+python3 setup.py --apps
+
+# Only walk through .env configuration (don't start containers yet)
+python3 setup.py --configure-only
+
+# Re-wire Nginx Proxy Manager hosts &amp; print Tailscale IP + RustDesk public key
+python3 setup.py --connect-only
+
+# Create a timestamped backup archive (.env, compose, and ./data without Jellyfin cache)
+python3 setup.py --backup
+
+# Update all container images and recreate changed containers
+docker compose pull &amp;&amp; docker compose up -d --remove-orphans</pre>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tailscale & RustDesk Walkthrough -->
+    <section id="remote">
+      <div class="section-head">
+        <div>
+          <h2>Tailscale &amp; RustDesk Remote Access Guide</h2>
+          <p class="section-sub">Private, encrypted remote access to your entire home box with zero router port forwarding.</p>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="panel">
+          <h3>1. Tailscale Subnet Router &amp; Split DNS</h3>
+          <ol>
+            <li>
+              <strong>Authenticate</strong>: Put a reusable <code>TS_AUTHKEY</code> from
+              <a href="https://login.tailscale.com/admin/settings/keys" target="_blank" rel="noopener">Tailscale Admin &rarr; Keys</a>
+              in <code>.env</code>, or leave it blank and open the login link printed by <code>setup.py</code> (or <code>docker logs tailscale</code>).
+            </li>
+            <li>
+              <strong>Approve Subnet Routes</strong>: In
+              <a href="https://login.tailscale.com/admin/machines" target="_blank" rel="noopener">Tailscale Admin &rarr; Machines</a>,
+              click <code>...</code> on <code>smart-home-box</code> &rarr; <em>Edit route settings</em> and enable:
+              <ul>
+                <li><code>172.30.0.0/24</code> (Docker stack subnet)</li>
+                <li>Your home LAN CIDR (e.g. <code>192.168.1.0/24</code>), if configured in <code>TS_ROUTES</code></li>
+                <li><em>Use as exit node</em> (only if you enabled <code>--advertise-exit-node</code>)</li>
+              </ul>
+            </li>
+            <li>
+              <strong>Enable Pi-hole &amp; <code>*.<span class="dyn-domain">home.lan</span></code> Remotely</strong>: In
+              <a href="https://login.tailscale.com/admin/dns" target="_blank" rel="noopener">Tailscale Admin &rarr; DNS</a>,
+              add a Nameserver pointing to <code class="dyn-host">127.0.0.1</code> (via LAN route) or <code>172.30.0.53</code> (direct Docker subnet IP). Enable <em>Override local DNS</em> for global ad-blocking, or restrict to <code class="dyn-domain">home.lan</code> for Split DNS.
+            </li>
+          </ol>
+        </div>
+
+        <div class="panel">
+          <h3>2. RustDesk Private Client Setup</h3>
+          <p>Both <code>hbbs</code> and <code>hbbr</code> enforce <code>-k _</code> (strict encrypted-only mode), so unauthorized devices cannot connect even on the same network.</p>
+          <ol>
+            <li>
+              <strong>Get Your Public Key</strong>: Copy the key printed by <code>setup.py</code> / <code>start.sh</code>, or read it directly:
+              <div class="code-wrap">
+                <pre>cat data/rustdesk/id_ed25519.pub</pre>
+                <button class="copy-btn" type="button">Copy</button>
+              </div>
+            </li>
+            <li>
+              <strong>Configure Each RustDesk App</strong> (Desktop / iOS / Android &rarr; <em>Settings &rarr; Network &rarr; ID/Relay Server</em>):
+              <ul>
+                <li><strong>ID Server</strong>: <code class="dyn-host">127.0.0.1</code>, <code>rustdesk.<span class="dyn-domain">home.lan</span></code>, or <code>172.30.0.120</code></li>
+                <li><strong>Relay Server</strong>: leave blank (auto-advertised by <code>hbbs</code>) or enter the same host (<code>172.30.0.121</code> for direct Docker IP)</li>
+                <li><strong>Key</strong>: paste the exact string from <code>id_ed25519.pub</code></li>
+              </ul>
+            </li>
+          </ol>
+          <div class="callout info">
+            <strong>Tip:</strong> Keep RustDesk private over LAN + Tailscale—no router ports need to be opened on the public internet.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Final 2-Minute In-App Setup -->
+    <section id="post-setup">
+      <div class="section-head">
+        <div>
+          <h2>Final 2-Minute In-App Connections</h2>
+          <p class="section-sub">One-time steps after creating your personal admin accounts on first boot.</p>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="panel">
+          <h3>Connect Rebel IPTV &rarr; Jellyfin Live TV</h3>
+          <p>In Jellyfin Admin Dashboard &rarr; <strong>Live TV</strong>:</p>
+          <ul>
+            <li><strong>Tuner Devices</strong> &rarr; <code>+</code> &rarr; <strong>HDHomeRun</strong>: <code>http://iptv:8080</code> <em>(or M3U Tuner: <code>http://iptv:8080/playlist</code>)</em></li>
+            <li><strong>TV Guide Data Providers</strong> &rarr; <code>+</code> &rarr; <strong>XMLTV</strong>: <code>http://iptv:8080/epg.xml</code></li>
+          </ul>
+          <p>If you turn on an API key in Rebel IPTV (<em>Settings &rarr; Security</em>), append <code>?key=YOUR_KEY</code> to those URLs.</p>
+        </div>
+
+        <div class="panel">
+          <h3>Uptime Kuma Internal Monitors</h3>
+          <p>Add monitors in <a data-url-tpl="http://{HOST_IP}:3001" target="_blank" rel="noopener">Uptime Kuma (:3001)</a> using internal Docker hostnames so checks never leave the box:</p>
+          <div class="code-wrap">
+            <pre># HTTP(s) Monitors
+http://homepage:3000
+http://homeassistant:8123
+http://jellyfin:8096/health
+http://iptv:8080
+http://filebrowser:80
+http://stirling-pdf:8080/api/v1/info/status
+http://beszel:8090
+http://dozzle:8080
+http://pihole:80/admin
+http://nginx-proxy-manager:81/api/
+http://portainer:9000/api/status
+
+# TCP Port Monitors
+rustdesk-hbbs : 21116
+rustdesk-hbbr : 21117</pre>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>Automatic Nginx Proxy Manager Security</h3>
+          <p>
+            On first boot, <code>setup.py</code> automatically detects Nginx Proxy Manager's default <code>admin@example.com</code> / <code>changeme</code> login and rotates it to the <code>NPM_EMAIL</code> and <code>NPM_PASSWORD</code> you chose in <code>.env</code>, keeping both NPM and the Homepage widget secured from day one.
+          </p>
+          <p style="margin-top:0.5rem;">
+            <strong>Network User Guide:</strong> This HTML guide is also served automatically inside the stack at
+            <a data-url-tpl="http://{HOST_IP}:8123/local/user-guide.html" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:8123/local/user-guide.html"></span></a>
+            so anyone on your LAN or Tailscale can open it from a phone or tablet!
+          </p>
+        </div>
+
+        <div class="panel">
+          <h3>Connect Beszel Local Agent (30 Seconds)</h3>
+          <ol>
+            <li>Open <a data-url-tpl="http://{HOST_IP}:8090" target="_blank" rel="noopener">Beszel (:8090)</a> and create your admin login.</li>
+            <li>Click <strong>Add System</strong>, name it <code>Smart Home Box</code>, and set <strong>Host / IP</strong> to <code>/beszel_socket/beszel.sock</code>.</li>
+            <li>Copy the generated <strong>Public Key</strong> (and <strong>Token</strong>) into <code>BESZEL_KEY</code> and <code>BESZEL_TOKEN</code> in <code>.env</code>, then run <code>docker compose up -d</code>.</li>
+          </ol>
+        </div>
+
+        <div class="panel">
+          <h3>Enable Extra Homepage Live Widgets</h3>
+          <p>Pi-hole v6 and Nginx Proxy Manager widgets work out of the box. To activate live stats for Portainer, Jellyfin, Home Assistant, Uptime Kuma, or Tailscale:</p>
+          <ol>
+            <li>Generate an API key / token inside each app and paste it into <code>.env</code>.</li>
+            <li>Uncomment the matching <code>homepage.widget.*</code> labels in <code>docker-compose.yml</code>.</li>
+            <li>Run <code>docker compose up -d</code> to reload Homepage.</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- Ports & Static IPs Table -->
+    <section id="ports">
+      <div class="section-head">
+        <div>
+          <h2>Quick Reference: Ports, Domains &amp; Static IPs</h2>
+          <p class="section-sub">All host ports are conflict-free and every container shares the <code>172.30.0.0/24</code> network.</p>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Service</th>
+              <th>Container</th>
+              <th>Host Ports</th>
+              <th>Direct URL</th>
+              <th>Local DNS / Proxy</th>
+              <th>Static IP</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Homepage</strong></td>
+              <td><code>homepage</code></td>
+              <td><code>3000/tcp</code></td>
+              <td><a data-url-tpl="http://{HOST_IP}:3000" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:3000"></span></a></td>
+              <td><a data-url-tpl="http://home.{DOMAIN}" target="_blank" rel="noopener">home.<span class="dyn-domain">home.lan</span></a></td>
+              <td>auto</td>
+            </tr>
+            <tr>
+              <td><strong>Home Assistant</strong></td>
+              <td><code>homeassistant</code></td>
+              <td><code>8123/tcp</code></td>
+              <td><a data-url-tpl="http://{HOST_IP}:8123" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:8123"></span></a></td>
+              <td><a data-url-tpl="http://ha.{DOMAIN}" target="_blank" rel="noopener">ha.<span class="dyn-domain">home.lan</span></a></td>
+              <td>auto</td>
+            </tr>
+            <tr>
+              <td><strong>Jellyfin</strong></td>
+              <td><code>jellyfin</code></td>
+              <td><code>8096/tcp</code>, <code>7359/udp</code></td>
+              <td><a data-url-tpl="http://{HOST_IP}:8096" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:8096"></span></a></td>
+              <td><a data-url-tpl="http://jellyfin.{DOMAIN}" target="_blank" rel="noopener">jellyfin.<span class="dyn-domain">home.lan</span></a></td>
+              <td>auto</td>
+            </tr>
+            <tr>
+              <td><strong>Rebel IPTV</strong></td>
+              <td><code>rebel-iptv</code> (alias <code>iptv</code>)</td>
+              <td><code>8080/tcp</code></td>
+              <td><a data-url-tpl="http://{HOST_IP}:8080" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:8080"></span></a></td>
+              <td><a data-url-tpl="http://iptv.{DOMAIN}" target="_blank" rel="noopener">iptv.<span class="dyn-domain">home.lan</span></a></td>
+              <td>auto</td>
+            </tr>
+            <tr>
+              <td><strong>Portainer CE</strong></td>
+              <td><code>portainer</code></td>
+              <td><code>9443/tcp</code> <em>(9000 internal)</em></td>
+              <td><a data-url-tpl="https://{HOST_IP}:9443" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="https://{HOST_IP}:9443"></span></a></td>
+              <td><a data-url-tpl="http://portainer.{DOMAIN}" target="_blank" rel="noopener">portainer.<span class="dyn-domain">home.lan</span></a></td>
+              <td>auto</td>
+            </tr>
+            <tr>
+              <td><strong>Nginx Proxy Manager</strong></td>
+              <td><code>nginx-proxy-manager</code></td>
+              <td><code>80</code>, <code>443</code>, <code>81</code></td>
+              <td><a data-url-tpl="http://{HOST_IP}:81" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:81"></span></a></td>
+              <td><a data-url-tpl="http://proxy.{DOMAIN}" target="_blank" rel="noopener">proxy.<span class="dyn-domain">home.lan</span></a></td>
+              <td><code>172.30.0.100</code></td>
+            </tr>
+            <tr>
+              <td><strong>Uptime Kuma v2</strong></td>
+              <td><code>uptime-kuma</code></td>
+              <td><code>3001/tcp</code></td>
+              <td><a data-url-tpl="http://{HOST_IP}:3001" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:3001"></span></a></td>
+              <td><a data-url-tpl="http://uptime.{DOMAIN}" target="_blank" rel="noopener">uptime.<span class="dyn-domain">home.lan</span></a></td>
+              <td>auto</td>
+            </tr>
+            <tr>
+              <td><strong>Pi-hole v6</strong></td>
+              <td><code>pihole</code></td>
+              <td><code>53/tcp+udp</code>, <code>8053/tcp</code></td>
+              <td><a data-url-tpl="http://{HOST_IP}:8053/admin" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:8053/admin"></span></a></td>
+              <td><a data-url-tpl="http://pihole.{DOMAIN}/admin" target="_blank" rel="noopener">pihole.<span class="dyn-domain">home.lan</span>/admin</a></td>
+              <td><code>172.30.0.53</code></td>
+            </tr>
+            <tr>
+              <td><strong>Tailscale</strong></td>
+              <td><code>tailscale</code></td>
+              <td><em>(outbound NAT / optional <code>41641/udp</code>)</em></td>
+              <td><a href="https://login.tailscale.com/admin/machines" target="_blank" rel="noopener">Tailscale Admin Console</a></td>
+              <td>Mesh VPN / Subnet Router</td>
+              <td><code>172.30.0.250</code></td>
+            </tr>
+            <tr>
+              <td><strong>RustDesk ID</strong></td>
+              <td><code>rustdesk-hbbs</code> (alias <code>hbbs</code>)</td>
+              <td><code>21115</code>, <code>21116/tcp+udp</code></td>
+              <td><code><span class="dyn-host">127.0.0.1</span>:21116</code></td>
+              <td><code>rustdesk.<span class="dyn-domain">home.lan</span></code></td>
+              <td><code>172.30.0.120</code></td>
+            </tr>
+            <tr>
+              <td><strong>RustDesk Relay</strong></td>
+              <td><code>rustdesk-hbbr</code> (alias <code>hbbr</code>)</td>
+              <td><code>21117/tcp</code></td>
+              <td><code><span class="dyn-host">127.0.0.1</span>:21117</code></td>
+              <td><code>rustdesk.<span class="dyn-domain">home.lan</span></code></td>
+              <td><code>172.30.0.121</code></td>
+            </tr>
+            <tr>
+              <td><strong>FileBrowser</strong></td>
+              <td><code>filebrowser</code></td>
+              <td><code>8085/tcp</code></td>
+              <td><a data-url-tpl="http://{HOST_IP}:8085" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:8085"></span></a></td>
+              <td><a data-url-tpl="http://files.{DOMAIN}" target="_blank" rel="noopener">files.<span class="dyn-domain">home.lan</span></a></td>
+              <td>auto</td>
+            </tr>
+            <tr>
+              <td><strong>Stirling-PDF</strong></td>
+              <td><code>stirling-pdf</code></td>
+              <td><code>8086/tcp</code></td>
+              <td><a data-url-tpl="http://{HOST_IP}:8086" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:8086"></span></a></td>
+              <td><a data-url-tpl="http://pdf.{DOMAIN}" target="_blank" rel="noopener">pdf.<span class="dyn-domain">home.lan</span></a></td>
+              <td>auto</td>
+            </tr>
+            <tr>
+              <td><strong>Beszel Hub</strong></td>
+              <td><code>beszel</code></td>
+              <td><code>8090/tcp</code></td>
+              <td><a data-url-tpl="http://{HOST_IP}:8090" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:8090"></span></a></td>
+              <td><a data-url-tpl="http://metrics.{DOMAIN}" target="_blank" rel="noopener">metrics.<span class="dyn-domain">home.lan</span></a></td>
+              <td>auto</td>
+            </tr>
+            <tr>
+              <td><strong>Beszel Agent</strong></td>
+              <td><code>beszel-agent</code></td>
+              <td><em>(local Unix socket)</em></td>
+              <td><code>/beszel_socket/beszel.sock</code></td>
+              <td>Host metrics collector</td>
+              <td><code>host</code></td>
+            </tr>
+            <tr>
+              <td><strong>Dozzle</strong></td>
+              <td><code>dozzle</code></td>
+              <td><code>8888/tcp</code></td>
+              <td><a data-url-tpl="http://{HOST_IP}:8888" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:8888"></span></a></td>
+              <td><a data-url-tpl="http://logs.{DOMAIN}" target="_blank" rel="noopener">logs.<span class="dyn-domain">home.lan</span></a></td>
+              <td>auto</td>
+            </tr>
+            <tr>
+              <td><strong>Diun</strong></td>
+              <td><code>diun</code></td>
+              <td><em>(background watcher)</em></td>
+              <td>Daily check (<code>0 8 * * *</code>)</td>
+              <td>Image update alerts</td>
+              <td>auto</td>
+            </tr>
+            <tr>
+              <td><strong>Immich</strong> <em>(opt)</em></td>
+              <td><code>immich-*</code> (profile <code>immich</code>)</td>
+              <td><code>2283/tcp</code></td>
+              <td><a data-url-tpl="http://{HOST_IP}:2283" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:2283"></span></a></td>
+              <td><a data-url-tpl="http://photos.{DOMAIN}" target="_blank" rel="noopener">photos.<span class="dyn-domain">home.lan</span></a></td>
+              <td>auto</td>
+            </tr>
+            <tr>
+              <td><strong>Vaultwarden</strong> <em>(opt)</em></td>
+              <td><code>vaultwarden</code> (profile <code>vaultwarden</code>)</td>
+              <td><code>8222/tcp</code></td>
+              <td><a data-url-tpl="http://{HOST_IP}:8222" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:8222"></span></a></td>
+              <td><a data-url-tpl="http://vault.{DOMAIN}" target="_blank" rel="noopener">vault.<span class="dyn-domain">home.lan</span></a></td>
+              <td>auto</td>
+            </tr>
+            <tr>
+              <td><strong>Mealie</strong> <em>(opt)</em></td>
+              <td><code>mealie</code> (profile <code>mealie</code>)</td>
+              <td><code>9925/tcp</code></td>
+              <td><a data-url-tpl="http://{HOST_IP}:9925" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:9925"></span></a></td>
+              <td><a data-url-tpl="http://recipes.{DOMAIN}" target="_blank" rel="noopener">recipes.<span class="dyn-domain">home.lan</span></a></td>
+              <td>auto</td>
+            </tr>
+            <tr>
+              <td><strong>Paperless-ngx</strong> <em>(opt)</em></td>
+              <td><code>paperless</code> + <code>paperless-redis</code></td>
+              <td><code>8010/tcp</code></td>
+              <td><a data-url-tpl="http://{HOST_IP}:8010" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:8010"></span></a></td>
+              <td><a data-url-tpl="http://docs.{DOMAIN}" target="_blank" rel="noopener">docs.<span class="dyn-domain">home.lan</span></a></td>
+              <td>auto</td>
+            </tr>
+            <tr>
+              <td><strong>Zigbee2MQTT</strong> <em>(opt)</em></td>
+              <td><code>zigbee2mqtt</code> + <code>mosquitto</code></td>
+              <td><code>8081/tcp</code>, <code>1883/tcp</code>, <code>9001/tcp</code></td>
+              <td><a data-url-tpl="http://{HOST_IP}:8081" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:8081"></span></a></td>
+              <td><a data-url-tpl="http://zigbee.{DOMAIN}" target="_blank" rel="noopener">zigbee.<span class="dyn-domain">home.lan</span></a></td>
+              <td>auto</td>
+            </tr>
+            <tr>
+              <td><strong>Frigate NVR</strong> <em>(opt)</em></td>
+              <td><code>frigate</code> (+ <code>mosquitto</code>)</td>
+              <td><code>5000</code>, <code>8971</code>, <code>8554</code>, <code>8555/tcp+udp</code></td>
+              <td><a data-url-tpl="http://{HOST_IP}:5000" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:5000"></span></a></td>
+              <td><a data-url-tpl="http://cameras.{DOMAIN}" target="_blank" rel="noopener">cameras.<span class="dyn-domain">home.lan</span></a></td>
+              <td>auto</td>
+            </tr>
+            <tr>
+              <td><strong>Scrypted</strong> <em>(opt)</em></td>
+              <td><code>scrypted</code> (profile <code>scrypted</code>)</td>
+              <td><code>10443/tcp</code>, <code>11080/tcp</code></td>
+              <td><a data-url-tpl="https://{HOST_IP}:10443" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="https://{HOST_IP}:10443"></span></a></td>
+              <td><a data-url-tpl="http://scrypted.{DOMAIN}" target="_blank" rel="noopener">scrypted.<span class="dyn-domain">home.lan</span></a></td>
+              <td>auto</td>
+            </tr>
+            <tr>
+              <td><strong>Audiobookshelf</strong> <em>(opt)</em></td>
+              <td><code>audiobookshelf</code></td>
+              <td><code>13378/tcp</code></td>
+              <td><a data-url-tpl="http://{HOST_IP}:13378" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:13378"></span></a></td>
+              <td><a data-url-tpl="http://books.{DOMAIN}" target="_blank" rel="noopener">books.<span class="dyn-domain">home.lan</span></a></td>
+              <td>auto</td>
+            </tr>
+            <tr>
+              <td><strong>Jellyseerr</strong> <em>(opt)</em></td>
+              <td><code>jellyseerr</code></td>
+              <td><code>5055/tcp</code></td>
+              <td><a data-url-tpl="http://{HOST_IP}:5055" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:5055"></span></a></td>
+              <td><a data-url-tpl="http://requests.{DOMAIN}" target="_blank" rel="noopener">requests.<span class="dyn-domain">home.lan</span></a></td>
+              <td>auto</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Linux & Troubleshooting Tips -->
+    <section id="troubleshooting">
+      <div class="section-head">
+        <div>
+          <h2>Linux Box Optimizations &amp; Troubleshooting</h2>
+          <p class="section-sub">Optional upgrades for dedicated Linux mini-PCs / Raspberry Pis and quick diagnostic commands.</p>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="panel">
+          <h3>Dedicated Linux Box Toggles</h3>
+          <ul>
+            <li><strong>Pi-hole Port 53 on Ubuntu/Debian</strong>: If <code>systemd-resolved</code> holds port <code>53</code>, set <code>DNSStubListener=no</code> in <code>/etc/systemd/resolved.conf</code> and restart <code>systemd-resolved</code>.</li>
+            <li><strong>Home Assistant mDNS / Matter / HomeKit</strong>: Uncomment <code>network_mode: host</code> (and comment out <code>ports:</code> &amp; <code>networks:</code>) under <code>homeassistant</code> in <code>docker-compose.yml</code>.</li>
+            <li><strong>Tailscale Direct Host IP</strong>: Uncomment <code>network_mode: host</code> under <code>tailscale</code>, comment out <code>networks:</code> &amp; <code>sysctls:</code>, and enable IP forwarding in <code>/etc/sysctl.d/99-tailscale.conf</code>.</li>
+            <li><strong>RustDesk Best Direct NAT Hole-Punching</strong>: Uncomment <code>network_mode: host</code> under both <code>rustdesk-hbbs</code> and <code>rustdesk-hbbr</code>.</li>
+            <li><strong>Intel i5 NUC (8 GB RAM) Ready</strong>: The entire 17-container stack idles at ~1.8–2.5 GB RAM. Uncomment <code>devices: - /dev/dri:/dev/dri</code> under <code>jellyfin</code> to enable Intel QuickSync hardware transcoding.</li>
+          </ul>
+        </div>
+
+        <div class="panel">
+          <h3>Useful Diagnostic Commands</h3>
+          <div class="code-wrap">
+            <pre># Check status of all 17 containers
+docker compose ps
+
+# View Tailscale IP, routes &amp; connection status
+docker exec tailscale tailscale status
+
+# View interactive Tailscale login URL (if TS_AUTHKEY was blank)
+docker logs tailscale
+
+# Print RustDesk public key for clients
+cat data/rustdesk/id_ed25519.pub
+
+# Restart a single service after editing config
+docker compose restart homeassistant</pre>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <div class="callout">
+            <strong>Security Reminder:</strong> <code>.gitignore</code> automatically excludes <code>.env</code> and runtime keys under <code>data/</code> so your Tailscale auth key, passwords, and RustDesk private key (<code>id_ed25519</code>) never get committed to Git.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <span>Homelab Smart Home Box &mdash; Self-contained offline User Guide (<code>user-guide.html</code>)</span>
+      <span>All persistent data &amp; configs live inside <code>homelab/</code></span>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      const STORAGE_IP = "shb_guide_host_ip";
+      const STORAGE_DOMAIN = "shb_guide_domain";
+      const STORAGE_RDKEY = "shb_guide_rd_key";
+      const STORAGE_THEME = "shb_guide_theme";
+
+      const hostInput = document.getElementById("hostIpInput");
+      const domainInput = document.getElementById("domainInput");
+      const rdKeyInput = document.getElementById("rdKeyInput");
+      const resetBtn = document.getElementById("resetDefaultsBtn");
+      const themeToggle = document.getElementById("themeToggle");
+
+      function applyTheme(theme) {
+        document.documentElement.setAttribute("data-theme", theme);
+        themeToggle.textContent = theme === "dark" ? "Light Mode" : "Dark Mode";
+        try { localStorage.setItem(STORAGE_THEME, theme); } catch (_) {}
+      }
+
+      function applyLinks() {
+        const host = (hostInput.value || "").trim() || "127.0.0.1";
+        const domain = (domainInput.value || "").trim() || "home.lan";
+        const rdKey = (rdKeyInput.value || "").trim();
+
+        document.querySelectorAll("[data-url-tpl]").forEach((el) => {
+          const url = el.getAttribute("data-url-tpl")
+            .replaceAll("{HOST_IP}", host)
+            .replaceAll("{DOMAIN}", domain);
+          if (el.tagName === "A") {
+            el.setAttribute("href", url);
+          } else {
+            el.textContent = url;
+          }
+        });
+
+        document.querySelectorAll(".dyn-host").forEach((el) => { el.textContent = host; });
+        document.querySelectorAll(".dyn-domain").forEach((el) => { el.textContent = domain; });
+        document.querySelectorAll(".dyn-rdkey").forEach((el) => {
+          el.textContent = rdKey || "(Ask admin or paste in top bar)";
+        });
+
+        try {
+          localStorage.setItem(STORAGE_IP, host);
+          localStorage.setItem(STORAGE_DOMAIN, domain);
+          localStorage.setItem(STORAGE_RDKEY, rdKey);
+        } catch (_) {}
+      }
+
+      // Restore saved settings (or auto-detect Host IP when served over HTTP from the box)
+      try {
+        const savedTheme = localStorage.getItem(STORAGE_THEME);
+        if (savedTheme === "light" || savedTheme === "dark") applyTheme(savedTheme);
+        const savedIp = localStorage.getItem(STORAGE_IP);
+        const savedDomain = localStorage.getItem(STORAGE_DOMAIN);
+        const savedRdKey = localStorage.getItem(STORAGE_RDKEY);
+        if (savedIp) {
+          hostInput.value = savedIp;
+        } else if (
+          window.location.protocol.startsWith("http") &&
+          window.location.hostname &&
+          /^\d+\.\d+\.\d+\.\d+$/.test(window.location.hostname)
+        ) {
+          hostInput.value = window.location.hostname;
+        }
+        if (savedDomain) domainInput.value = savedDomain;
+        if (savedRdKey) rdKeyInput.value = savedRdKey;
+      } catch (_) {}
+
+      applyLinks();
+
+      hostInput.addEventListener("input", applyLinks);
+      domainInput.addEventListener("input", applyLinks);
+      rdKeyInput.addEventListener("input", applyLinks);
+      resetBtn.addEventListener("click", () => {
+        hostInput.value = "127.0.0.1";
+        domainInput.value = "home.lan";
+        rdKeyInput.value = "";
+        applyLinks();
+      });
+
+      ["printGuideBtn", "printCheatBtn"].forEach((id) => {
+        const btn = document.getElementById(id);
+        if (btn) btn.addEventListener("click", () => window.print());
+      });
+
+      themeToggle.addEventListener("click", () => {
+        const current = document.documentElement.getAttribute("data-theme") || "dark";
+        applyTheme(current === "dark" ? "light" : "dark");
+      });
+
+      // Category filter & search
+      const pills = document.querySelectorAll(".pill");
+      const searchInput = document.getElementById("appSearch");
+      const cards = document.querySelectorAll(".app-card");
+      let activeCat = "all";
+
+      function filterCards() {
+        const q = (searchInput.value || "").trim().toLowerCase();
+        cards.forEach((card) => {
+          const catMatch =
+            activeCat === "all" ||
+            (activeCat === "optional" && card.dataset.optional === "true") ||
+            card.dataset.category === activeCat;
+          const text = (card.dataset.search + " " + card.textContent).toLowerCase();
+          const queryMatch = !q || text.includes(q);
+          card.classList.toggle("hidden", !(catMatch && queryMatch));
+        });
+      }
+
+      pills.forEach((pill) => {
+        pill.addEventListener("click", () => {
+          pills.forEach((p) => p.classList.remove("active"));
+          pill.classList.add("active");
+          activeCat = pill.dataset.filter;
+          filterCards();
+        });
+      });
+      searchInput.addEventListener("input", filterCards);
+
+      // OS Tabs
+      const tabBtns = document.querySelectorAll(".tab-btn");
+      const tabPanes = document.querySelectorAll(".tab-pane");
+      tabBtns.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          tabBtns.forEach((b) => b.classList.remove("active"));
+          tabPanes.forEach((p) => p.classList.remove("active"));
+          btn.classList.add("active");
+          const target = document.getElementById(btn.dataset.tab);
+          if (target) target.classList.add("active");
+        });
+      });
+
+      // Copy buttons
+      document.querySelectorAll(".copy-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const pre = btn.previousElementSibling;
+          if (!pre) return;
+          const text = pre.textContent;
+          try {
+            await navigator.clipboard.writeText(text);
+          } catch (_) {
+            const ta = document.createElement("textarea");
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand("copy");
+            document.body.removeChild(ta);
+          }
+          const orig = btn.textContent;
+          btn.textContent = "Copied!";
+          setTimeout(() => { btn.textContent = orig; }, 1400);
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

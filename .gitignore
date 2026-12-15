@@ -1,0 +1,51 @@
+# Environment secrets (keep .env.example committed, ignore real .env)
+.env
+
+# OS & archive artifacts
+.DS_Store
+Thumbs.db
+*.zip
+__pycache__/
+*.pyc
+backups/
+
+# Runtime container data & keys (keep tracked starter configs under data/homepage & data/homeassistant)
+data/portainer/
+data/nginx-proxy-manager/
+data/uptime-kuma/
+data/pihole/
+data/jellyfin/
+data/rebel-iptv/
+data/tailscale/
+data/rustdesk/
+data/beszel/
+data/filebrowser/
+data/stirling-pdf/
+data/diun/
+data/immich/
+data/vaultwarden/
+data/mealie/
+data/paperless/
+data/scrypted/
+data/audiobookshelf/
+data/jellyseerr/
+data/mosquitto/data/
+data/mosquitto/log/
+data/zigbee2mqtt/*
+!data/zigbee2mqtt/configuration.yaml
+data/frigate/media/
+data/frigate/config/*.db*
+
+# Home Assistant runtime state (keep starter YAML files)
+data/homeassistant/.storage/
+data/homeassistant/.cloud/
+data/homeassistant/deps/
+data/homeassistant/tts/
+data/homeassistant/home-assistant_v2.db*
+data/homeassistant/home-assistant.log*
+data/homeassistant/.HA_VERSION
+data/homeassistant/.uuid
+
+# Local media library
+media/*
+!media/.gitkeep

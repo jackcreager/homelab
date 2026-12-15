@@ -1,0 +1,24 @@
+---
+title: Smart Home Hub
+theme: dark
+color: slate
+headerStyle: clean
+statusStyle: dot
+hideVersion: true
+
+layout:
+  Smart Home:
+    style: row
+    columns: 4
+  Media:
+    style: row
+    columns: 4
+  Tools & Files:
+    style: row
+    columns: 4
+  Remote Access:
+    style: row
+    columns: 3
+  Infrastructure:
+    style: row
+    columns: 4

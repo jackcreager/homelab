@@ -1,0 +1,30 @@
+# =============================================================================
+# Home Assistant Pre-Wired Configuration
+# =============================================================================
+# Pre-configured to trust reverse-proxied requests from Nginx Proxy Manager
+# on the pinned Docker "smarthome" subnet (172.30.0.0/24).
+# Without this block, accessing Home Assistant via Nginx Proxy Manager fails
+# with HTTP 400 Bad Request.
+
+default_config:
+
+http:
+  use_x_forwarded_for: true
+  trusted_proxies:
+    - 172.30.0.0/24   # Docker "smarthome" bridge (Nginx Proxy Manager)
+    - 100.64.0.0/10   # Tailscale CGNAT subnet (if proxied via Tailscale)
+    - 127.0.0.1
+    - ::1
+
+# Keep the local SQLite history database lean on a 24/7 smart home box
+recorder:
+  purge_keep_days: 14
+  auto_purge: true
+
+# Load frontend themes from the themes folder
+frontend:
+  themes: !include_dir_merge_named themes
+
+automation: !include automations.yaml
+script: !include scripts.yaml
+scene: !include scenes.yaml

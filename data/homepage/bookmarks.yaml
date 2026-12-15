@@ -1,0 +1,26 @@
+---
+- Documentation:
+    - Home Assistant Docs:
+        - abbr: HA
+          href: https://www.home-assistant.io/docs/
+    - Jellyfin Docs:
+        - abbr: JF
+          href: https://jellyfin.org/docs/
+    - Homepage Docs:
+        - abbr: HP
+          href: https://gethomepage.dev/
+    - Pi-hole Docs:
+        - abbr: PH
+          href: https://docs.pi-hole.net/
+    - Tailscale Admin:
+        - abbr: TS
+          href: https://login.tailscale.com/admin/machines
+    - RustDesk Docs:
+        - abbr: RD
+          href: https://rustdesk.com/docs/en/self-host/
+    - Beszel Docs:
+        - abbr: BZ
+          href: https://beszel.dev/guide/getting-started
+    - Stirling-PDF Docs:
+        - abbr: PDF
+          href: https://docs.stirlingpdf.com/

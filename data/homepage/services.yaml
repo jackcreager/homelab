@@ -1,0 +1,16 @@
+---
+# Your Docker containers (Home Assistant, Jellyfin, Rebel IPTV, FileBrowser,
+# Stirling-PDF, Tailscale, RustDesk hbbs/hbbr, Portainer, Nginx Proxy Manager,
+# Uptime Kuma, Pi-hole, Beszel, Dozzle, and Diun) are auto-discovered via the
+# `homepage.*` labels in docker-compose.yml!
+#
+# To add non-Docker external links (e.g., your router, NAS, or cameras),
+# replace `[]` below with entries like:
+#
+# - Network:
+#     - Router:
+#         href: http://192.168.1.1
+#         icon: router.png
+#         description: Main home router
+[]
+
