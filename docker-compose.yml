@@ -1,7 +1,8 @@
 # =============================================================================
 # Smart Home Box — All-in-One Pre-Wired Docker Desktop / Docker Compose Stack
 # =============================================================================
-# Core services (always start — 17 containers on 172.30.0.0/24 "smarthome"):
+# Core services (always start — 18 containers on 172.30.0.0/24 "smarthome"):
+#   0.  Docker Socket Proxy   — Read-only Docker API broker (blocks POST/EXEC)
 #   1.  Portainer CE          — Docker container, image & stack GUI
 #   2.  Nginx Proxy Manager   — Nginx reverse proxy + SSL UI (pre-wired via setup.py)
 #   3.  Uptime Kuma v2        — Service, TCP & uptime availability monitoring
@@ -58,6 +59,54 @@ networks:
         - subnet: 172.30.0.0/24
 
 services:
+  # ---------------------------------------------------------------------------
+  # 0. Docker Socket Proxy — Read-Only Docker API Broker (Security Boundary)
+  #    Enforces HTTP GET-only access (POST=0, EXEC=0) so Homepage, Dozzle,
+  #    Uptime Kuma, Diun, and Beszel Agent never mount /var/run/docker.sock.
+  #    Loopback port 127.0.0.1:2375 serves host-mode Beszel Agent only (never LAN).
+  # ---------------------------------------------------------------------------
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy:latest
+    container_name: docker-socket-proxy
+    restart: unless-stopped
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "127.0.0.1:2375:2375" # Loopback-only for host-mode beszel-agent
+    environment:
+      - CONTAINERS=1
+      - EVENTS=1
+      - INFO=1
+      - IMAGES=1
+      - NETWORKS=1
+      - PING=1
+      - VERSION=1
+      - POST=0
+      - ALLOW_START=0
+      - ALLOW_STOP=0
+      - ALLOW_RESTARTS=0
+      - AUTH=0
+      - BUILD=0
+      - COMMIT=0
+      - CONFIGS=0
+      - DISTRIBUTION=0
+      - EXEC=0
+      - GRPC=0
+      - NODES=0
+      - PLUGINS=0
+      - SECRETS=0
+      - SERVICES=0
+      - SESSION=0
+      - SWARM=0
+      - SYSTEM=0
+      - TASKS=0
+      - VOLUMES=0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - smarthome
+
   # ---------------------------------------------------------------------------
   # 1. Portainer CE — Visual Docker Management (Containers, Images, Volumes)
   #    Direct: https://<HOST_IP>:9443 (or http://<HOST_IP>:9000)
@@ -150,13 +199,18 @@ services:
     container_name: uptime-kuma
     restart: unless-stopped
     logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "3001:3001"
     environment:
       - TZ=${TZ:-America/Chicago}
     volumes:
       - ./data/uptime-kuma:/app/data
-      - /var/run/docker.sock:/var/run/docker.sock:ro # Enables Docker container health monitors
+      # Docker container monitors: in Uptime Kuma -> Settings -> Docker Hosts, add TCP host
+      # `http://docker-socket-proxy:2375` instead of mounting /var/run/docker.sock directly.
+    depends_on:
+      - docker-socket-proxy
     extra_hosts:
       - "host.docker.internal:host-gateway" # Reach host-mode Home Assistant on Linux
     networks:
@@ -229,6 +283,8 @@ services:
     container_name: homepage
     restart: unless-stopped
     logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/healthcheck >/dev/null || exit 1"]
       interval: 30s
@@ -242,7 +298,8 @@ services:
       - HOMEPAGE_ALLOWED_HOSTS=${HOMEPAGE_ALLOWED_HOSTS:-*}
     volumes:
       - ./data/homepage:/app/config
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - docker-socket-proxy
     extra_hosts:
       - "host.docker.internal:host-gateway" # Reach host-mode Home Assistant widget on Linux
     networks:
@@ -279,7 +336,8 @@ services:
       - TZ=${TZ:-America/Chicago}
     volumes:
       - ./data/homeassistant:/config
-      - ./user-guide.html:/config/www/user-guide.html:ro # Serves User Guide at /local/user-guide.html
+      - ./user-guide.html:/config/www/user-guide.html:ro           # Serves User Guide at /local/user-guide.html
+      - ./technical-guide.html:/config/www/technical-guide.html:ro # Serves Technical Guide at /local/technical-guide.html
       # - /etc/localtime:/etc/localtime:ro # Optional on Linux
       # - /run/dbus:/run/dbus:ro           # Optional on Linux for Bluetooth/D-Bus
     networks:
@@ -307,6 +365,8 @@ services:
     container_name: jellyfin
     restart: unless-stopped
     logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8096/health >/dev/null || exit 1"]
       interval: 30s
@@ -356,6 +416,8 @@ services:
     hostname: iptv
     restart: unless-stopped
     logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     stop_grace_period: 30s
     ports:
       - "8080:8080"
@@ -364,7 +426,7 @@ services:
       # - HEADLESS=true # Uncomment on headless Linux servers
     volumes:
       - ./data/rebel-iptv:/app/data
-      - /var/run/docker.sock:/var/run/docker.sock # Enables one-click updates in UI
+      # NOTE: /var/run/docker.sock intentionally NOT mounted (use Portainer/Diun for updates).
     networks:
       smarthome:
         aliases:
@@ -451,6 +513,8 @@ services:
     command: hbbs -r ${RUSTDESK_RELAY_HOST:-${HOST_IP:-127.0.0.1}}:21117 -k _
     restart: unless-stopped
     logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     # Bridge networking works identically on Docker Desktop (macOS/Windows) and Linux.
     #
     # LINUX SMART HOME BOX TIP (Best direct NAT hole-punching):
@@ -492,6 +556,8 @@ services:
     command: hbbr -k _
     restart: unless-stopped
     logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     # LINUX SMART HOME BOX TIP: Uncomment `network_mode: host` & comment `ports:`/`networks:` if hbbs uses host mode.
     # network_mode: host
     ports:
@@ -525,6 +591,8 @@ services:
     container_name: beszel
     restart: unless-stopped
     logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "8090:8090"
     environment:
@@ -560,9 +628,12 @@ services:
     container_name: beszel-agent
     restart: unless-stopped
     logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     network_mode: host # Officially required to read host network & sensor stats
     environment:
       - TZ=${TZ:-America/Chicago}
+      - DOCKER_HOST=tcp://127.0.0.1:2375 # Read-only docker-socket-proxy over loopback
       - LISTEN=/beszel_socket/beszel.sock
       - HUB_URL=http://127.0.0.1:8090
       - KEY=${BESZEL_KEY:-}
@@ -570,17 +641,21 @@ services:
     volumes:
       - ./data/beszel/agent:/var/lib/beszel-agent
       - ./data/beszel/socket:/beszel_socket
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - docker-socket-proxy
 
   # ---------------------------------------------------------------------------
-  # 14. Dozzle — Instant Real-Time Docker Log Viewer (Read-Only)
-  #     Direct: http://<HOST_IP>:8888  |  Proxy: http://logs.<LOCAL_DOMAIN>
+  # 14. Dozzle — Instant Real-Time Docker Log Viewer (Read-Only + Auth)
+  #     Direct: http://<HOST_IP>:8888 (loopback-only until auth is enabled by setup.py)
+  #     Proxy:  http://logs.<LOCAL_DOMAIN>
   # ---------------------------------------------------------------------------
   dozzle:
     image: amir20/dozzle:latest
     container_name: dozzle
     restart: unless-stopped
     logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       test: ["CMD", "/dozzle", "healthcheck"]
       interval: 30s
@@ -588,14 +663,18 @@ services:
       retries: 3
       start_period: 15s
     ports:
-      - "8888:8080"
+      - "${DOZZLE_BIND_IP:-127.0.0.1}:8888:8080" # Stays loopback-only until setup.py provisions users.yml auth
     environment:
       - TZ=${TZ:-America/Chicago}
+      - DOCKER_HOST=tcp://docker-socket-proxy:2375
+      - DOZZLE_AUTH_PROVIDER=${DOZZLE_AUTH_PROVIDER:-none}
       - DOZZLE_LEVEL=info
       - DOZZLE_TAILSIZE=300
       - DOZZLE_NO_ANALYTICS=true
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./data/dozzle:/data
+    depends_on:
+      - docker-socket-proxy
     networks:
       - smarthome
     labels:
@@ -618,6 +697,8 @@ services:
     container_name: filebrowser
     restart: unless-stopped
     logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "8085:80"
     environment:
@@ -696,6 +777,8 @@ services:
     command: serve
     restart: unless-stopped
     logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     environment:
       - TZ=${TZ:-America/Chicago}
       - LOG_LEVEL=info
@@ -703,14 +786,16 @@ services:
       - DIUN_WATCH_SCHEDULE=${DIUN_SCHEDULE:-0 8 * * *}
       - DIUN_WATCH_JITTER=30s
       - DIUN_PROVIDERS_DOCKER=true
+      - DIUN_PROVIDERS_DOCKER_ENDPOINT=tcp://docker-socket-proxy:2375
       - DIUN_PROVIDERS_DOCKER_WATCHBYDEFAULT=true
       # Optional notification providers (set matching value in .env & uncomment):
       # - DIUN_NOTIF_DISCORD_WEBHOOKURL=${DIUN_DISCORD_WEBHOOK}
       # - DIUN_NOTIF_NTFY_ENDPOINT=${DIUN_NTFY_ENDPOINT:-https://ntfy.sh}
       # - DIUN_NOTIF_NTFY_TOPIC=${DIUN_NTFY_TOPIC}
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
       - ./data/diun:/data
+    depends_on:
+      - docker-socket-proxy
     networks:
       - smarthome
     labels:
@@ -741,6 +826,8 @@ services:
     container_name: immich-server
     restart: unless-stopped
     logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "2283:2283"
     environment:
@@ -774,6 +861,8 @@ services:
     container_name: immich-machine-learning
     restart: unless-stopped
     logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     environment:
       - TZ=${TZ:-America/Chicago}
     volumes:
@@ -787,6 +876,8 @@ services:
     container_name: immich-redis
     restart: unless-stopped
     logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       test: ["CMD-SHELL", "redis-cli ping | grep -q PONG || exit 1"]
       interval: 15s
@@ -801,6 +892,8 @@ services:
     container_name: immich-postgres
     restart: unless-stopped
     logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     shm_size: 128mb
     environment:
       - POSTGRES_USER=postgres
@@ -829,6 +922,8 @@ services:
     container_name: vaultwarden
     restart: unless-stopped
     logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "8222:80"
     environment:
@@ -859,6 +954,8 @@ services:
     container_name: mealie
     restart: unless-stopped
     logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "9925:9000"
     environment:
@@ -891,6 +988,8 @@ services:
     container_name: paperless-redis
     restart: unless-stopped
     logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     volumes:
       - ./data/paperless/redis:/data
     networks:
@@ -944,9 +1043,10 @@ services:
     container_name: mosquitto
     restart: unless-stopped
     logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     ports:
-      - "1883:1883" # MQTT
-      - "9001:9001" # MQTT over WebSockets
+      - "127.0.0.1:1883:1883" # Loopback-only for host-mode HA; bridge apps use mosquitto:1883
     volumes:
       - ./data/mosquitto/config:/mosquitto/config
       - ./data/mosquitto/data:/mosquitto/data
@@ -965,10 +1065,13 @@ services:
     container_name: zigbee2mqtt
     restart: unless-stopped
     logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "8081:8080"
     environment:
       - TZ=${TZ:-America/Chicago}
+      - ZIGBEE2MQTT_CONFIG_FRONTEND_AUTH_TOKEN=${ZIGBEE_AUTH_TOKEN:-}
     volumes:
       - ./data/zigbee2mqtt:/app/data
       # - /run/udev:/run/udev:ro # Uncomment on Linux for USB coordinator auto-detection
@@ -991,7 +1094,8 @@ services:
 
   # ---------------------------------------------------------------------------
   # [Profile: frigate] Frigate NVR — Local AI Security Camera NVR
-  #   Direct: http://<HOST_IP>:5000 (HTTPS :8971)  |  Proxy: http://cameras.<LOCAL_DOMAIN>
+  #   Direct: https://<HOST_IP>:8971 (authenticated)  |  Proxy: http://cameras.<LOCAL_DOMAIN>
+  #   Internal port 5000 is loopback-only (127.0.0.1:5000) for host-mode Home Assistant.
   #   Pre-wired in ./data/frigate/config/config.yml -> mosquitto:1883.
   # ---------------------------------------------------------------------------
   frigate:
@@ -1000,13 +1104,15 @@ services:
     container_name: frigate
     restart: unless-stopped
     logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     shm_size: "256mb" # Increase to 512mb+ for multiple 4K cameras
     ports:
-      - "5000:5000"     # Internal HTTP UI / API
-      - "8971:8971"     # Authenticated HTTPS UI
-      - "8554:8554"     # RTSP restream
-      - "8555:8555/tcp" # WebRTC over TCP
-      - "8555:8555/udp" # WebRTC over UDP
+      - "127.0.0.1:5000:5000" # Unauthenticated internal API — loopback-only (HA integration)
+      - "8971:8971"           # Authenticated HTTPS Web UI
+      - "8554:8554"           # RTSP restream
+      - "8555:8555/tcp"       # WebRTC over TCP
+      - "8555:8555/udp"       # WebRTC over UDP
     environment:
       - TZ=${TZ:-America/Chicago}
     volumes:
@@ -1028,7 +1134,7 @@ services:
       - homepage.group=Smart Home
       - homepage.name=Frigate NVR
       - homepage.icon=frigate.png
-      - homepage.href=http://${HOST_IP:-127.0.0.1}:5000
+      - homepage.href=https://${HOST_IP:-127.0.0.1}:8971
       - homepage.description=Local AI camera NVR & detection
       - homepage.server=my-docker
       - homepage.container=frigate
@@ -1044,6 +1150,8 @@ services:
     container_name: scrypted
     restart: unless-stopped
     logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     # LINUX HOMEKIT mDNS TIP: Uncomment `network_mode: host` and comment out `ports:` & `networks:` for best HomeKit discovery.
     # network_mode: host
     ports:
@@ -1076,6 +1184,8 @@ services:
     container_name: audiobookshelf
     restart: unless-stopped
     logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "13378:80"
     environment:
@@ -1108,6 +1218,8 @@ services:
     container_name: jellyseerr
     restart: unless-stopped
     logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "5055:5055"
     environment:

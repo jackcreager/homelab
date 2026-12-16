@@ -1,3 +1,4 @@
-# Connects Homepage to the local Docker daemon for auto-discovery & live stats
+# Connects Homepage to the read-only Docker Socket Proxy (blocks write/exec API calls)
 my-docker:
-  socket: /var/run/docker.sock
+  host: docker-socket-proxy
+  port: 2375

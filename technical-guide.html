@@ -1,0 +1,1584 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Homelab — Technical Architecture, Security &amp; Per-App Reference</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --bg-elev: #111a2e;
+      --bg-card: #162033;
+      --bg-code: #080d1a;
+      --border: #334155;
+      --border-soft: rgba(148, 163, 184, 0.16);
+      --text: #f1f5f9;
+      --text-soft: #cbd5e1;
+      --text-muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --green: #34d399;
+      --green-soft: rgba(52, 211, 153, 0.14);
+      --amber: #fbbf24;
+      --amber-soft: rgba(251, 191, 36, 0.14);
+      --rose: #fb7185;
+      --rose-soft: rgba(251, 113, 133, 0.14);
+      --purple: #a78bfa;
+      --purple-soft: rgba(167, 139, 250, 0.14);
+      --radius: 14px;
+      --shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+    }
+    [data-theme="light"] {
+      --bg: #f8fafc;
+      --bg-elev: #ffffff;
+      --bg-card: #ffffff;
+      --bg-code: #f1f5f9;
+      --border: #cbd5e1;
+      --border-soft: #e2e8f0;
+      --text: #0f172a;
+      --text-soft: #334155;
+      --text-muted: #64748b;
+      --accent: #0284c7;
+      --accent-soft: rgba(2, 132, 199, 0.1);
+      --green: #059669;
+      --green-soft: rgba(5, 150, 105, 0.1);
+      --amber: #d97706;
+      --amber-soft: rgba(217, 119, 6, 0.1);
+      --rose: #e11d48;
+      --rose-soft: rgba(225, 29, 72, 0.1);
+      --purple: #7c3aed;
+      --purple-soft: rgba(124, 58, 237, 0.1);
+      --shadow: 0 8px 20px rgba(15, 23, 42, 0.06);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.84em;
+      background: var(--bg-code);
+      border: 1px solid var(--border-soft);
+      padding: 0.1rem 0.35rem;
+      border-radius: 5px;
+      color: var(--accent);
+    }
+    pre {
+      margin: 0.6rem 0 0;
+      padding: 0.85rem 1rem;
+      border-radius: 10px;
+      background: var(--bg-code);
+      border: 1px solid var(--border-soft);
+      overflow-x: auto;
+      font-size: 0.82rem;
+      line-height: 1.5;
+      position: relative;
+    }
+    pre code {
+      background: transparent;
+      border: 0;
+      padding: 0;
+      color: var(--text-soft);
+      font-size: inherit;
+    }
+
+    /* Sticky Topbar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: blur(12px);
+      background: color-mix(in srgb, var(--bg) 88%, transparent);
+      border-bottom: 1px solid var(--border-soft);
+    }
+    .topbar-inner {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 0.7rem 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-weight: 800;
+      font-size: 0.98rem;
+      color: var(--text);
+    }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 10px var(--green);
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 0.95rem;
+      flex-wrap: wrap;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    .nav-links a { color: var(--text-soft); }
+    .nav-links a:hover { color: var(--accent); text-decoration: none; }
+    .top-btns {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.38rem 0.72rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      color: var(--text);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:hover { border-color: var(--accent); color: var(--accent); text-decoration: none; }
+    .btn.primary {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    /* Container & Hero */
+    .container {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 1.75rem 1.25rem 4rem;
+    }
+    .hero {
+      background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 12%, var(--bg-card)), var(--bg-card));
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius);
+      padding: 2rem;
+      box-shadow: var(--shadow);
+      margin-bottom: 2rem;
+    }
+    .hero-kicker {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      padding: 0.22rem 0.6rem;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      margin-bottom: 0.75rem;
+    }
+    .hero h1 {
+      margin: 0 0 0.6rem;
+      font-size: clamp(1.6rem, 3vw, 2.25rem);
+      line-height: 1.2;
+    }
+    .hero p {
+      margin: 0;
+      color: var(--text-soft);
+      max-width: 82ch;
+      font-size: 0.98rem;
+    }
+    .stat-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 0.85rem;
+      margin-top: 1.35rem;
+    }
+    .stat-box {
+      background: var(--bg-elev);
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      padding: 0.8rem 0.95rem;
+    }
+    .stat-box .lbl {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+    .stat-box .val {
+      font-size: 1.05rem;
+      font-weight: 800;
+      margin-top: 0.2rem;
+    }
+    .stat-box .sub {
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      margin-top: 0.12rem;
+    }
+
+    /* Sections */
+    section {
+      margin-top: 2.6rem;
+      scroll-margin-top: 4.5rem;
+    }
+    .sec-head {
+      margin-bottom: 1rem;
+      border-bottom: 1px solid var(--border-soft);
+      padding-bottom: 0.6rem;
+    }
+    .sec-head h2 {
+      margin: 0;
+      font-size: 1.45rem;
+    }
+    .sec-head p {
+      margin: 0.25rem 0 0;
+      color: var(--text-muted);
+      font-size: 0.92rem;
+    }
+
+    /* Decision / Security Cards */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      gap: 1rem;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 1rem;
+    }
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius);
+      padding: 1.15rem 1.25rem;
+      box-shadow: var(--shadow);
+    }
+    .card h3 {
+      margin: 0 0 0.45rem;
+      font-size: 1.02rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+    .card p, .card li {
+      font-size: 0.89rem;
+      color: var(--text-soft);
+    }
+    .card ul, .card ol {
+      margin: 0.4rem 0 0;
+      padding-left: 1.2rem;
+    }
+    .card li { margin-bottom: 0.3rem; }
+
+    /* Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      font-size: 0.69rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 0.16rem 0.5rem;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .b-blue { background: var(--accent-soft); color: var(--accent); }
+    .b-green { background: var(--green-soft); color: var(--green); }
+    .b-amber { background: var(--amber-soft); color: var(--amber); }
+    .b-rose { background: var(--rose-soft); color: var(--rose); }
+    .b-purple { background: var(--purple-soft); color: var(--purple); }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.84rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 0.65rem 0.85rem;
+      border-bottom: 1px solid var(--border-soft);
+      vertical-align: top;
+    }
+    th {
+      background: var(--bg-elev);
+      color: var(--text-muted);
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      font-weight: 700;
+      position: sticky;
+      top: 0;
+    }
+    tr:last-child td { border-bottom: 0; }
+    tr:hover td { background: color-mix(in srgb, var(--accent) 4%, transparent); }
+
+    /* Filter Bar */
+    .filter-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      margin-bottom: 1rem;
+    }
+    .pills {
+      display: flex;
+      gap: 0.4rem;
+      flex-wrap: wrap;
+    }
+    .pill {
+      padding: 0.34rem 0.72rem;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      color: var(--text-soft);
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .pill.active, .pill:hover {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .search-box {
+      min-width: 240px;
+      padding: 0.42rem 0.75rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      color: var(--text);
+      font-size: 0.84rem;
+    }
+    .search-box:focus { outline: none; border-color: var(--accent); }
+
+    /* Per-App Technical Spec Cards */
+    .spec-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(560px, 1fr));
+      gap: 1.1rem;
+    }
+    @media (max-width: 640px) {
+      .spec-grid { grid-template-columns: 1fr; }
+    }
+    .spec-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius);
+      padding: 1.15rem 1.25rem;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+    .spec-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+    .spec-title {
+      margin: 0;
+      font-size: 1.08rem;
+    }
+    .spec-img {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      margin-top: 0.15rem;
+    }
+    .spec-badges {
+      display: flex;
+      gap: 0.35rem;
+      flex-wrap: wrap;
+    }
+    .spec-dl {
+      display: grid;
+      grid-template-columns: 138px 1fr;
+      gap: 0.45rem 0.75rem;
+      margin: 0;
+      font-size: 0.83rem;
+    }
+    @media (max-width: 560px) {
+      .spec-dl { grid-template-columns: 1fr; gap: 0.25rem; }
+    }
+    .spec-dl dt {
+      color: var(--text-muted);
+      font-weight: 700;
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding-top: 0.1rem;
+    }
+    .spec-dl dd {
+      margin: 0;
+      color: var(--text-soft);
+      word-break: break-word;
+    }
+    .spec-list {
+      margin: 0;
+      padding-left: 1.05rem;
+    }
+    .spec-list li { margin-bottom: 0.18rem; }
+    .spec-source {
+      margin-top: auto;
+      padding-top: 0.6rem;
+      border-top: 1px solid var(--border-soft);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      font-size: 0.79rem;
+    }
+    .spec-source-links {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      font-weight: 600;
+    }
+
+    .callout {
+      padding: 0.9rem 1.05rem;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      font-size: 0.88rem;
+      color: var(--text-soft);
+      margin-bottom: 1rem;
+    }
+    .callout.warn {
+      border-color: color-mix(in srgb, var(--rose) 55%, transparent);
+      background: var(--rose-soft);
+    }
+    .callout.ok {
+      border-color: color-mix(in srgb, var(--green) 55%, transparent);
+      background: var(--green-soft);
+    }
+    .callout strong { color: var(--text); }
+
+    footer {
+      margin-top: 3rem;
+      padding-top: 1.2rem;
+      border-top: 1px solid var(--border-soft);
+      color: var(--text-muted);
+      font-size: 0.82rem;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+
+    @media print {
+      .topbar, .filter-bar, .btn { display: none !important; }
+      body { background: #fff; color: #000; }
+      .card, .spec-card, .table-wrap, .hero { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>Homelab Technical Reference</span>
+      </div>
+      <nav class="nav-links" aria-label="Technical sections">
+        <a href="#decisions">Design Decisions</a>
+        <a href="#security">Security Model</a>
+        <a href="#ports">Port Matrix</a>
+        <a href="#directories">Directories &amp; Permissions</a>
+        <a href="#apps">Per-App Specs (28)</a>
+        <a href="#runbook">Ops Runbook</a>
+      </nav>
+      <div class="top-btns">
+        <a class="btn" href="./user-guide.html">Everyday User Guide</a>
+        <button class="btn" id="printBtn" type="button">Print</button>
+        <button class="btn primary" id="themeBtn" type="button">Light Mode</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero" style="margin-top:0;">
+      <span class="hero-kicker">Architecture &amp; Security Reference</span>
+      <h1>Smart Home Box — Technical Setup, Hardening &amp; Per-App Spec</h1>
+      <p>
+        Complete engineering documentation for every container, port, bind address, volume mount, file permission,
+        security boundary, and architectural decision in <code>homelab</code>. Works 100% offline and is also served
+        read-only by Home Assistant at <code>/local/technical-guide.html</code>.
+      </p>
+      <div class="stat-strip">
+        <div class="stat-box">
+          <div class="lbl">Core Stack</div>
+          <div class="val">18 Containers</div>
+          <div class="sub">~1.8–2.5 GB idle RAM (8 GB NUC ready)</div>
+        </div>
+        <div class="stat-box">
+          <div class="lbl">Optional Profiles</div>
+          <div class="val">9 Add-On Stacks</div>
+          <div class="sub">0 MB RAM until enabled via <code>--apps</code></div>
+        </div>
+        <div class="stat-box">
+          <div class="lbl">Docker Network</div>
+          <div class="val"><code>172.30.0.0/24</code></div>
+          <div class="sub">Pinned static IPs + HA Linux host mode</div>
+        </div>
+        <div class="stat-box">
+          <div class="lbl">Socket Privilege Boundary</div>
+          <div class="val">2 Containers Only</div>
+          <div class="sub"><code>portainer</code> + read-only <code>docker-socket-proxy</code></div>
+        </div>
+        <div class="stat-box">
+          <div class="lbl">Router Port Forwarding</div>
+          <div class="val">0 Ports Open</div>
+          <div class="sub">Tailscale VPN + key-enforced RustDesk</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 1. Architectural & Engineering Decisions -->
+    <section id="decisions">
+      <div class="sec-head">
+        <h2>1. Architectural &amp; Design Decisions</h2>
+        <p>Why the stack is wired the way it is—trade-offs, failure modes avoided, and cross-platform behavior.</p>
+      </div>
+      <div class="grid-2">
+        <article class="card">
+          <h3>Pinned Subnet &amp; Static Infrastructure IPs <span class="badge b-blue">Networking</span></h3>
+          <p>
+            All bridge containers share a single user-defined bridge network <code>smarthome</code> (<code>172.30.0.0/24</code>).
+            Five core infrastructure services receive static IPv4 addresses so Tailscale routes, Home Assistant <code>trusted_proxies</code>,
+            and Pi-hole DNS never break across container recreations:
+          </p>
+          <ul>
+            <li><code>172.30.0.53</code> — <strong>Pi-hole v6</strong> (reachable directly as a Tailscale Split DNS server even on Docker Desktop)</li>
+            <li><code>172.30.0.100</code> — <strong>Nginx Proxy Manager</strong> (exact IP pinned in Home Assistant's <code>trusted_proxies</code>)</li>
+            <li><code>172.30.0.120</code> / <code>.121</code> — <strong>RustDesk <code>hbbs</code> / <code>hbbr</code></strong> (stable direct Tailscale endpoints)</li>
+            <li><code>172.30.0.250</code> — <strong>Tailscale</strong> (subnet router advertising <code>172.30.0.0/24</code> + home LAN CIDR)</li>
+          </ul>
+        </article>
+
+        <article class="card">
+          <h3>Home Assistant Host Networking Override <span class="badge b-green">LAN Discovery</span></h3>
+          <p>
+            Docker bridge NAT drops Layer-2 broadcast &amp; multicast packets (<strong>mDNS/Zeroconf</strong>, <strong>SSDP/UPnP</strong>,
+            <strong>Matter/Thread</strong>, <strong>HomeKit</strong>, <strong>Sonos</strong>, <strong>Google Cast</strong>, <strong>Shelly</strong>, <strong>ESPHome</strong>).
+          </p>
+          <ul>
+            <li><strong>On Linux:</strong> <code>setup.py</code> / <code>setup_web.py</code> automatically write <code>COMPOSE_FILE=docker-compose.yml:docker-compose.ha-host.yml</code> to <code>.env</code>. Home Assistant runs in <code>network_mode: host</code> without editing <code>docker-compose.yml</code> (zero <code>git pull</code> conflicts).</li>
+            <li><strong>Bridge-to-Host Return Path:</strong> <code>nginx-proxy-manager</code>, <code>homepage</code>, and <code>uptime-kuma</code> declare <code>extra_hosts: ["host.docker.internal:host-gateway"]</code>, and <code>setup.py</code> automatically routes <code>ha.&lt;domain&gt;</code> to <code>host.docker.internal:8123</code>.</li>
+            <li><strong>On macOS / Windows Docker Desktop:</strong> Docker runs inside a NAT VM, so host mode cannot see the physical LAN NIC. Wizards default to <code>bridge</code> mode there.</li>
+          </ul>
+        </article>
+
+        <article class="card">
+          <h3>Read-Only Docker Socket Proxy <span class="badge b-rose">Defense in Depth</span></h3>
+          <p>
+            Mounting <code>/var/run/docker.sock:ro</code> does <strong>not</strong> stop a compromised container from issuing HTTP
+            <code>POST /containers/create</code> or <code>POST /exec</code> write commands to Docker (equivalent to host root).
+          </p>
+          <ul>
+            <li><strong>Solution:</strong> <code>tecnativa/docker-socket-proxy</code> sits in front of <code>docker.sock</code> with <code>POST=0</code>, <code>EXEC=0</code>, <code>SECRETS=0</code>, <code>VOLUMES=0</code>, allowing only read-only <code>GET</code> endpoints (<code>CONTAINERS</code>, <code>EVENTS</code>, <code>INFO</code>, <code>IMAGES</code>, <code>NETWORKS</code>, <code>PING</code>, <code>VERSION</code>).</li>
+            <li><code>homepage</code>, <code>dozzle</code>, <code>diun</code>, and <code>uptime-kuma</code> use <code>tcp://docker-socket-proxy:2375</code>; host-mode <code>beszel-agent</code> uses loopback-only <code>127.0.0.1:2375</code>.</li>
+            <li><code>rebel-iptv</code> has <strong>zero</strong> Docker socket access. Only <code>portainer</code> (auth-protected) and <code>docker-socket-proxy</code> mount <code>docker.sock</code>.</li>
+          </ul>
+        </article>
+
+        <article class="card">
+          <h3>Zero Port Forwarding Remote Access <span class="badge b-purple">Remote Access</span></h3>
+          <p>
+            Exposing admin panels or port 53 to the public internet invites credential stuffing, zero-day scans, and DNS amplification abuse.
+          </p>
+          <ul>
+            <li><strong>Tailscale</strong> runs in kernel TUN mode (<code>TS_USERSPACE=false</code>) with <code>TS_ACCEPT_DNS=false</code> (preventing DNS loops when Pi-hole serves Tailnet DNS).</li>
+            <li><strong>RustDesk</strong> enforces strict key-only encryption (<code>-k _</code>) on both <code>hbbs</code> and <code>hbbr</code>; unauthenticated clients are rejected immediately.</li>
+          </ul>
+        </article>
+
+        <article class="card">
+          <h3>24/7 Mini-PC &amp; 8 GB RAM Hardening <span class="badge b-amber">Reliability</span></h3>
+          <ul>
+            <li><strong>Log Rotation:</strong> Shared YAML anchor <code>x-logging</code> caps every container at <code>10m × 3</code> JSON log files so runaway logs can never fill the SSD.</li>
+            <li><strong>Memory &amp; DB Caps:</strong> Stirling-PDF is capped at <code>JAVA_OPTS=-Xmx768m</code> / <code>mem_limit: 1536m</code>; Home Assistant purges SQLite recorder history every 14 days (<code>purge_keep_days: 14</code>).</li>
+            <li><strong>Manual-Control Updates:</strong> Diun notifies daily at <code>08:00</code> instead of Watchtower blindly restarting production containers mid-automation.</li>
+            <li><strong>Zero-Cost Modularity:</strong> Heavy apps (Immich, Frigate, Paperless) live behind Compose <code>profiles:</code> (0 MB RAM when disabled).</li>
+          </ul>
+        </article>
+
+        <article class="card">
+          <h3>Zero-Dependency Python Setup &amp; Auto-Wiring <span class="badge b-blue">Automation</span></h3>
+          <ul>
+            <li><code>setup.py</code> (CLI) and <code>setup_web.py</code> (local browser UI) require only the Python 3 standard library—no <code>pip</code> or Node toolchain.</li>
+            <li>Automatically rotates NPM's default <code>admin@example.com</code> / <code>changeme</code> credentials on first boot, creates/updates idempotent WebSocket proxy hosts (updating <code>ha.&lt;domain&gt;</code> via <code>PUT</code> if you switch HA between bridge and host mode), provisions bcrypt auth for Dozzle, and generates random secrets for enabled optional apps.</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- 2. Security Architecture & Threat Model -->
+    <section id="security">
+      <div class="sec-head">
+        <h2>2. Security Model, Privilege Boundaries &amp; Hardening</h2>
+        <p>Controls applied across containers, network binds, setup scripts, and host firewalling.</p>
+      </div>
+      <div class="callout warn">
+        <strong>Critical Invariant — Never Forward Router Ports:</strong> This stack is engineered for a private LAN behind NAT + Tailscale.
+        Never forward UDP/TCP <code>53</code> (open DNS resolver = DDoS amplification), <code>81</code> (NPM Admin), <code>9443</code> (Portainer),
+        <code>8888</code> (Dozzle), <code>8080</code> (Rebel IPTV), <code>8085</code> (FileBrowser), or <code>8086</code> (Stirling-PDF) on your router.
+      </div>
+      <div class="grid-3">
+        <article class="card">
+          <h3>Container Hardening</h3>
+          <ul>
+            <li><code>security_opt: [no-new-privileges:true]</code> applied across 24+ application &amp; database containers to prevent setuid/setgid privilege escalation.</li>
+            <li>Capabilities granted <em>only</em> where strictly required: <code>pihole</code> (<code>NET_ADMIN</code>), <code>tailscale</code> (<code>NET_ADMIN</code>, <code>NET_RAW</code>, <code>/dev/net/tun</code>).</li>
+            <li>Zero containers run with <code>privileged: true</code>.</li>
+          </ul>
+        </article>
+        <article class="card">
+          <h3>Loopback-Restricted Sensitive Ports</h3>
+          <ul>
+            <li><strong>Docker Socket Proxy (<code>127.0.0.1:2375</code>):</strong> Read-only API, loopback-only for host-mode <code>beszel-agent</code>.</li>
+            <li><strong>Mosquitto MQTT (<code>127.0.0.1:1883</code>):</strong> Loopback-only (for host-mode HA) + internal bridge; WebSocket port <code>9001</code> removed to block browser cross-site WebSocket hijacking.</li>
+            <li><strong>Frigate Unauthenticated API (<code>127.0.0.1:5000</code>):</strong> Loopback-only for HA integration; users access authenticated HTTPS <code>:8971</code>.</li>
+            <li><strong>Dozzle (<code>127.0.0.1:8888</code> fail-closed):</strong> Stays loopback-only until <code>setup.py</code> generates bcrypt <code>data/dozzle/users.yml</code> and enables <code>DOZZLE_AUTH_PROVIDER=simple</code>.</li>
+          </ul>
+        </article>
+        <article class="card">
+          <h3>Setup Script &amp; Proxy Hardening</h3>
+          <ul>
+            <li><strong>Home Assistant <code>trusted_proxies</code>:</strong> Pinned to <code>172.30.0.100</code> (NPM) and <code>172.17.0.1</code> (host-gateway), blocking header spoofing from other bridge containers.</li>
+            <li><strong><code>setup_web.py</code>:</strong> Binds <code>127.0.0.1:8765</code> by default, enforces CSRF header token, validates <code>Host</code> header against DNS rebinding, strips CR/LF against <code>.env</code> injection, escapes dynamic HTML against DOM XSS, and warns loudly if <code>--host 0.0.0.0</code> is passed.</li>
+            <li><strong><code>setup.py --backup</code>:</strong> Enforces <code>chmod 700</code> on <code>backups/</code> and <code>chmod 600</code> on generated <code>.tar.gz</code> archives containing <code>.env</code> and private keys.</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- 3. Complete Port Matrix -->
+    <section id="ports">
+      <div class="sec-head">
+        <h2>3. Complete Port Matrix &amp; Firewall Policy</h2>
+        <p>Every published host port and internal container port, its bind scope, and its authentication state.</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Host Bind &amp; Port</th>
+              <th>Container Port</th>
+              <th>Service</th>
+              <th>Scope</th>
+              <th>Authentication</th>
+              <th>Purpose &amp; Notes</th>
+            </tr>
+          </thead>
+          <tbody id="portTableBody"></tbody>
+        </table>
+      </div>
+      <div class="card" style="margin-top:1rem;">
+        <h3>Recommended Ubuntu / Debian <code>ufw</code> Firewall Rules (Optional Host Hardening)</h3>
+        <p>If you enable <code>ufw</code> on your Linux box, allow LAN/SSH/Tailscale and permit the Docker bridge to reach host-mode Home Assistant on port <code>8123</code>:</p>
+        <pre><code>sudo ufw default deny incoming
+sudo ufw default allow outgoing
+sudo ufw allow 22/tcp                                              # SSH
+sudo ufw allow in from 192.168.1.0/24                              # Replace with your LAN CIDR
+sudo ufw allow in from 100.64.0.0/10                               # Tailscale Tailnet
+sudo ufw allow in from 172.30.0.0/24 to any port 8123 proto tcp    # NPM -&gt; host-mode Home Assistant
+sudo ufw enable</code></pre>
+      </div>
+    </section>
+
+    <!-- 4. Directories & File Permissions -->
+    <section id="directories">
+      <div class="sec-head">
+        <h2>4. Directory Layout, Volumes &amp; File Permissions</h2>
+        <p>Every host path, required POSIX mode, Git tracking status, and backup behavior.</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Host Path</th>
+              <th>Mode / Ownership</th>
+              <th>Git Status</th>
+              <th>In <code>--backup</code>?</th>
+              <th>Contents &amp; Security Sensitivity</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>.env</code></td>
+              <td><code>0600</code> (owner R/W only)</td>
+              <td><span class="badge b-rose">Gitignored</span></td>
+              <td><span class="badge b-green">Yes</span></td>
+              <td><strong>High sensitivity:</strong> Pi-hole, NPM, Dozzle, Immich, Paperless, Zigbee tokens, Tailscale auth key, API keys, and <code>COMPOSE_FILE</code>.</td>
+            </tr>
+            <tr>
+              <td><code>backups/</code> &amp; <code>*.tar.gz</code></td>
+              <td>Dir <code>0700</code> / File <code>0600</code></td>
+              <td><span class="badge b-rose">Gitignored</span></td>
+              <td><span class="badge b-amber">Output dir</span></td>
+              <td><strong>High sensitivity:</strong> Timestamped snapshots containing <code>.env</code>, compose files, and <code>./data/</code> (excluding <code>data/jellyfin/cache</code>). Store offline/encrypted.</td>
+            </tr>
+            <tr>
+              <td><code>data/dozzle/users.yml</code></td>
+              <td>Dir <code>0700</code> / File <code>0600</code></td>
+              <td><span class="badge b-rose">Gitignored</span></td>
+              <td><span class="badge b-green">Yes</span></td>
+              <td>Bcrypt password hash for Dozzle web login (auto-generated by <code>setup.py</code> via <code>amir20/dozzle generate</code>).</td>
+            </tr>
+            <tr>
+              <td><code>data/rustdesk/</code></td>
+              <td>Key <code>0600</code> / Pub <code>0644</code></td>
+              <td><span class="badge b-rose">Gitignored</span></td>
+              <td><span class="badge b-green">Yes</span></td>
+              <td><strong>High sensitivity:</strong> Ed25519 keypair (<code>id_ed25519</code> private key + <code>id_ed25519.pub</code> client key) shared by <code>hbbs</code> and <code>hbbr</code>.</td>
+            </tr>
+            <tr>
+              <td><code>data/tailscale/state/</code></td>
+              <td>Container root / private</td>
+              <td><span class="badge b-rose">Gitignored</span></td>
+              <td><span class="badge b-green">Yes</span></td>
+              <td><strong>High sensitivity:</strong> Tailscale node identity &amp; WireGuard private keys.</td>
+            </tr>
+            <tr>
+              <td><code>data/homeassistant/</code></td>
+              <td>Host user / <code>0755</code></td>
+              <td>Starter YAML tracked; <code>.storage/</code> &amp; DBs ignored</td>
+              <td><span class="badge b-green">Yes</span></td>
+              <td>HA config, automations, themes, SQLite recorder (14-day retention). Mounts <code>user-guide.html</code> &amp; <code>technical-guide.html</code> <code>:ro</code> under <code>/config/www/</code>.</td>
+            </tr>
+            <tr>
+              <td><code>data/homepage/</code></td>
+              <td>Host user / <code>0644</code></td>
+              <td><span class="badge b-green">Tracked</span></td>
+              <td><span class="badge b-green">Yes</span></td>
+              <td>Non-secret layout YAML (<code>docker.yaml</code> points to <code>docker-socket-proxy:2375</code>; secrets injected via compose env vars only).</td>
+            </tr>
+            <tr>
+              <td><code>data/pihole/etc-pihole/</code></td>
+              <td>Container-managed</td>
+              <td><span class="badge b-rose">Gitignored</span></td>
+              <td><span class="badge b-green">Yes</span></td>
+              <td>Pi-hole v6 gravity blocklists, FTL database, and custom DNS state.</td>
+            </tr>
+            <tr>
+              <td><code>data/nginx-proxy-manager/</code></td>
+              <td>Container-managed</td>
+              <td><span class="badge b-rose">Gitignored</span></td>
+              <td><span class="badge b-green">Yes</span></td>
+              <td>NPM SQLite DB (<code>data/</code>) and Let's Encrypt TLS keys/certificates (<code>letsencrypt/</code>).</td>
+            </tr>
+            <tr>
+              <td><code>data/portainer/</code></td>
+              <td>Container-managed</td>
+              <td><span class="badge b-rose">Gitignored</span></td>
+              <td><span class="badge b-green">Yes</span></td>
+              <td>Portainer CE boltDB, admin password hash, and stack metadata.</td>
+            </tr>
+            <tr>
+              <td><code>data/beszel/</code></td>
+              <td>Host user / shared socket</td>
+              <td><span class="badge b-rose">Gitignored</span></td>
+              <td><span class="badge b-green">Yes</span></td>
+              <td>PocketBase metrics DB (<code>data/</code>), agent state (<code>agent/</code>), and shared Unix domain socket (<code>socket/beszel.sock</code>).</td>
+            </tr>
+            <tr>
+              <td><code>data/mosquitto/</code></td>
+              <td><code>config/</code> tracked; <code>passwd</code>, <code>data/</code>, <code>log/</code> ignored</td>
+              <td>Mixed</td>
+              <td><span class="badge b-green">Yes</span></td>
+              <td>Broker config (<code>1883</code> only; <code>9001</code> disabled) and retained MQTT messages.</td>
+            </tr>
+            <tr>
+              <td><code>data/zigbee2mqtt/</code></td>
+              <td><code>configuration.yaml</code> tracked; state &amp; <code>secrets.yaml</code> ignored</td>
+              <td>Mixed</td>
+              <td><span class="badge b-green">Yes</span></td>
+              <td>Coordinator network key, paired Zigbee device database, and optional secrets.</td>
+            </tr>
+            <tr>
+              <td><code>data/frigate/</code></td>
+              <td><code>config.yml</code> tracked; DB &amp; <code>media/</code> ignored</td>
+              <td>Mixed</td>
+              <td><span class="badge b-green">Yes</span></td>
+              <td>Camera YAML config, event DB, and recordings (<code>media/</code> can grow large—mount a dedicated drive if recording 24/7).</td>
+            </tr>
+            <tr>
+              <td><code>data/vaultwarden/</code> &amp; <code>data/paperless/</code> &amp; <code>data/immich/</code></td>
+              <td>Container-managed</td>
+              <td><span class="badge b-rose">Gitignored</span></td>
+              <td><span class="badge b-green">Yes</span></td>
+              <td><strong>High sensitivity (when enabled):</strong> Encrypted password vault, OCR documents, Postgres DB &amp; family photo library.</td>
+            </tr>
+            <tr>
+              <td><code>${MEDIA_PATH}</code> (default <code>./media</code>)</td>
+              <td>Host user R/W</td>
+              <td><span class="badge b-rose">Gitignored</span></td>
+              <td><span class="badge b-amber">No (too large)</span></td>
+              <td>Mounted into Jellyfin (<code>/media</code>), FileBrowser (<code>/srv</code>), and optionally Audiobookshelf (<code>/audiobooks</code>, <code>/podcasts</code>).</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 5. Per-App Technical Reference -->
+    <section id="apps">
+      <div class="sec-head">
+        <h2>5. Per-App Technical Setup Reference (All 28 Services)</h2>
+        <p>Exact container configuration, ports, directories, env vars, security posture, and upstream source links for every core and optional service.</p>
+      </div>
+      <div class="filter-bar">
+        <div class="pills" id="specPills" role="tablist" aria-label="Filter services">
+          <button class="pill active" data-filter="all" type="button">All (28)</button>
+          <button class="pill" data-filter="core" type="button">Core (18)</button>
+          <button class="pill" data-filter="optional" type="button">Optional (10)</button>
+          <button class="pill" data-filter="security" type="button">Security / Networking</button>
+          <button class="pill" data-filter="smart" type="button">Smart Home</button>
+          <button class="pill" data-filter="media" type="button">Media</button>
+          <button class="pill" data-filter="tools" type="button">Tools &amp; Files</button>
+          <button class="pill" data-filter="infra" type="button">Infrastructure</button>
+        </div>
+        <input class="search-box" id="specSearch" type="search" placeholder="Filter by app, port, env var, volume..." aria-label="Filter technical specs" />
+      </div>
+      <div class="spec-grid" id="specGrid"></div>
+    </section>
+
+    <!-- 6. Operations & Recovery Runbook -->
+    <section id="runbook">
+      <div class="sec-head">
+        <h2>6. Operations, Backup, Restore &amp; Host Tuning Runbook</h2>
+        <p>Exact CLI commands for provisioning, inspecting, backing up, upgrading, and recovering the stack.</p>
+      </div>
+      <div class="grid-2">
+        <article class="card">
+          <h3>Fresh Ubuntu / Debian Bootstrap</h3>
+          <p>Installs Docker Engine + Compose v2, frees Port 53 from <code>systemd-resolved</code> (<code>/etc/systemd/resolved.conf.d/99-homelab-pihole.conf</code>), enables IP forwarding (<code>/etc/sysctl.d/99-tailscale.conf</code>), clones the repo, and starts the Web Setup Wizard over an SSH tunnel:</p>
+          <pre><code># From laptop:
+ssh -L 8765:127.0.0.1:8765 user@&lt;NUC-IP&gt;
+
+# On fresh Ubuntu/Debian host:
+curl -fsSL https://raw.githubusercontent.com/jackcreager/homelab/main/bootstrap.sh | bash -s -- --web</code></pre>
+        </article>
+
+        <article class="card">
+          <h3>Day-2 Stack Management</h3>
+          <pre><code>python3 setup.py --web           # Local browser wizard (127.0.0.1:8765)
+python3 setup.py --apps          # Toggle optional profiles &amp; re-wire NPM
+python3 setup.py --connect-only  # Re-wire NPM proxies &amp; print live keys
+python3 setup.py --backup        # Create chmod-600 snapshot in ./backups/
+
+docker compose ps                # Honors COMPOSE_FILE &amp; COMPOSE_PROFILES from .env
+docker compose config            # Inspect merged Compose + ha-host override
+docker compose pull &amp;&amp; docker compose up -d --remove-orphans</code></pre>
+        </article>
+
+        <article class="card">
+          <h3>Disaster Recovery (Restore From Backup)</h3>
+          <pre><code># On a fresh host with Docker installed:
+git clone https://github.com/jackcreager/homelab.git ~/homelab
+cd ~/homelab
+tar -xzf /path/to/smart-home-backup-YYYYMMDD-HHMMSS.tar.gz -C ~/homelab
+chmod 600 .env
+chmod 600 data/dozzle/users.yml 2&gt;/dev/null || true
+docker compose up -d
+python3 setup.py --connect-only</code></pre>
+        </article>
+
+        <article class="card">
+          <h3>Linux Hardware Acceleration &amp; Bluetooth</h3>
+          <ul>
+            <li><strong>Jellyfin Intel QuickSync / VA-API:</strong> Uncomment <code>devices: ["/dev/dri:/dev/dri"]</code> under <code>jellyfin</code> in <code>docker-compose.yml</code>.</li>
+            <li><strong>Home Assistant Bluetooth (BlueZ):</strong> Uncomment <code>/run/dbus:/run/dbus:ro</code> in <code>docker-compose.ha-host.yml</code>.</li>
+            <li><strong>Frigate QuickSync / Google Coral TPU:</strong> Uncomment <code>/dev/dri/renderD128</code> and/or <code>/dev/bus/usb</code> under <code>frigate</code> in <code>docker-compose.yml</code>.</li>
+            <li><strong>Zigbee USB Coordinator:</strong> Set <code>ZIGBEE_DEVICE=/dev/ttyACM0</code> (or <code>/dev/serial/by-id/...</code>) in <code>.env</code> and uncomment <code>devices:</code> under <code>zigbee2mqtt</code>.</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <footer>
+      <span>Homelab Smart Home Box &mdash; Technical Reference (<code>technical-guide.html</code>)</span>
+      <span><a href="./user-guide.html">Everyday User Guide</a> &bull; <a href="https://github.com/jackcreager/homelab" target="_blank" rel="noopener">GitHub Repository &#8599;</a></span>
+    </footer>
+  </main>
+
+  <script>
+    const PORTS = [
+      { host: "127.0.0.1:2375/tcp", container: "2375", svc: "docker-socket-proxy", scope: "Loopback Only", scopeClass: "b-green", auth: "Read-only API (POST=0)", notes: "Used by host-mode beszel-agent; bridge containers use docker-socket-proxy:2375." },
+      { host: "0.0.0.0:53/tcp+udp", container: "53", svc: "pihole", scope: "LAN / Tailscale", scopeClass: "b-blue", auth: "DNS (LAN only)", notes: "Network ad-blocking & *.home.lan local DNS. NEVER forward on router." },
+      { host: "0.0.0.0:80/tcp", container: "80", svc: "nginx-proxy-manager", scope: "LAN / Tailscale", scopeClass: "b-blue", auth: "Per-upstream app", notes: "HTTP reverse proxy for all *.home.lan routes." },
+      { host: "0.0.0.0:443/tcp", container: "443", svc: "nginx-proxy-manager", scope: "LAN / Tailscale", scopeClass: "b-blue", auth: "Per-upstream app", notes: "HTTPS reverse proxy / TLS termination." },
+      { host: "0.0.0.0:81/tcp", container: "81", svc: "nginx-proxy-manager", scope: "LAN / Tailscale", scopeClass: "b-amber", auth: "Email + Password (rotated)", notes: "NPM Admin UI & API (default login rotated on first boot by setup.py)." },
+      { host: "0.0.0.0:3000/tcp", container: "3000", svc: "homepage", scope: "LAN / Tailscale", scopeClass: "b-blue", auth: "Dashboard (read-only)", notes: "Unified app dashboard; uses read-only docker-socket-proxy." },
+      { host: "0.0.0.0:3001/tcp", container: "3001", svc: "uptime-kuma", scope: "LAN / Tailscale", scopeClass: "b-blue", auth: "Admin Account", notes: "Uptime monitoring UI; supports Docker checks via http://docker-socket-proxy:2375." },
+      { host: "0.0.0.0:8053/tcp", container: "80", svc: "pihole", scope: "LAN / Tailscale", scopeClass: "b-blue", auth: "PIHOLE_PASSWORD", notes: "Pi-hole v6 Web Admin UI (moved off :80 so NPM owns 80/443)." },
+      { host: "0.0.0.0:8080/tcp", container: "8080", svc: "rebel-iptv", scope: "LAN / Tailscale", scopeClass: "b-amber", auth: "Optional API key in UI", notes: "M3U/XMLTV/HDHomeRun server; docker.sock removed. Enable API key in Settings -> Security." },
+      { host: "0.0.0.0:8085/tcp", container: "80", svc: "filebrowser", scope: "LAN / Tailscale", scopeClass: "b-blue", auth: "Admin Account", notes: "Web file manager for MEDIA_PATH. Random password logged on first boot." },
+      { host: "0.0.0.0:8086/tcp", container: "8080", svc: "stirling-pdf", scope: "LAN / Tailscale", scopeClass: "b-amber", auth: "Off by default (LAN trust)", notes: "Local PDF toolkit. Set DOCKER_ENABLE_SECURITY=true in compose if logins desired." },
+      { host: "0.0.0.0:8090/tcp", container: "8090", svc: "beszel", scope: "LAN / Tailscale", scopeClass: "b-blue", auth: "Admin Account", notes: "Host & container telemetry UI; communicates with beszel-agent via Unix socket." },
+      { host: "0.0.0.0:8096/tcp, 7359/udp", container: "8096, 7359", svc: "jellyfin", scope: "LAN / Tailscale", scopeClass: "b-blue", auth: "User Accounts", notes: "Media streaming UI & local UDP client discovery." },
+      { host: "0.0.0.0:8123/tcp", container: "8123 (host on Linux)", svc: "homeassistant", scope: "LAN / Tailscale", scopeClass: "b-blue", auth: "User Accounts + MFA", notes: "Host network on Linux for mDNS/SSDP/Matter/HomeKit discovery; bridge on Docker Desktop." },
+      { host: "${DOZZLE_BIND_IP}:8888/tcp", container: "8080", svc: "dozzle", scope: "127.0.0.1 until auth -> LAN", scopeClass: "b-green", auth: "Bcrypt users.yml (auto)", notes: "Fail-closed loopback bind until setup.py provisions data/dozzle/users.yml." },
+      { host: "0.0.0.0:9443/tcp", container: "9443", svc: "portainer", scope: "LAN / Tailscale", scopeClass: "b-amber", auth: "HTTPS Admin (5-min init lock)", notes: "Docker management GUI (only container with R/W docker.sock)." },
+      { host: "0.0.0.0:21115–21117/tcp, 21116/udp", container: "21115–21117", svc: "rustdesk-hbbs / hbbr", scope: "LAN / Tailscale", scopeClass: "b-green", auth: "Mandatory Ed25519 key (-k _)", notes: "Encrypted remote desktop signaling & relay; rejects clients without id_ed25519.pub." },
+      { host: "127.0.0.1:1883/tcp", container: "1883", svc: "mosquitto (optional)", scope: "Loopback + Bridge Only", scopeClass: "b-green", auth: "Host/Bridge isolated", notes: "Loopback-only for host-mode HA; bridge apps use mosquitto:1883. WS 9001 disabled." },
+      { host: "127.0.0.1:5000/tcp", container: "5000", svc: "frigate (optional)", scope: "Loopback + Bridge Only", scopeClass: "b-green", auth: "Internal API only", notes: "Unauthenticated internal API restricted to loopback (HA integration) & bridge." },
+      { host: "0.0.0.0:8971/tcp, 8554, 8555", container: "8971, 8554, 8555", svc: "frigate (optional)", scope: "LAN / Tailscale", scopeClass: "b-blue", auth: "HTTPS Admin Account", notes: "Authenticated Frigate UI (:8971) + RTSP/WebRTC restream." },
+      { host: "0.0.0.0:8081/tcp", container: "8080", svc: "zigbee2mqtt (optional)", scope: "LAN / Tailscale", scopeClass: "b-green", auth: "ZIGBEE_AUTH_TOKEN (auto)", notes: "Auto-generated frontend token via ZIGBEE2MQTT_CONFIG_FRONTEND_AUTH_TOKEN." },
+      { host: "0.0.0.0:2283/tcp", container: "2283", svc: "immich-server (optional)", scope: "LAN / Tailscale", scopeClass: "b-blue", auth: "User Accounts", notes: "Postgres & Valkey stay strictly internal on smarthome bridge (no host ports)." },
+      { host: "0.0.0.0:8222/tcp", container: "80", svc: "vaultwarden (optional)", scope: "LAN / Tailscale", scopeClass: "b-amber", auth: "Vault Accounts (HTTPS req.)", notes: "Use HTTPS via NPM or Tailscale Serve; set VAULTWARDEN_SIGNUPS=false after onboarding." },
+      { host: "0.0.0.0:9925/tcp", container: "9000", svc: "mealie (optional)", scope: "LAN / Tailscale", scopeClass: "b-blue", auth: "User Accounts", notes: "Flip ALLOW_SIGNUP=false in compose after creating family accounts." },
+      { host: "0.0.0.0:8010/tcp", container: "8000", svc: "paperless (optional)", scope: "LAN / Tailscale", scopeClass: "b-blue", auth: "Admin Account (auto pw)", notes: "Valkey stays internal; setup.py auto-generates secret key & admin password." },
+      { host: "0.0.0.0:10443, 11080/tcp", container: "10443, 11080", svc: "scrypted (optional)", scope: "LAN / Tailscale", scopeClass: "b-blue", auth: "Admin Account", notes: "HomeKit/Google camera bridge; optional host mode on Linux for HomeKit mDNS." },
+      { host: "0.0.0.0:13378/tcp", container: "80", svc: "audiobookshelf (optional)", scope: "LAN / Tailscale", scopeClass: "b-blue", auth: "User Accounts", notes: "Audiobooks & podcasts server mounting MEDIA_PATH/audiobooks & podcasts." },
+      { host: "0.0.0.0:5055/tcp", container: "5055", svc: "jellyseerr (optional)", scope: "LAN / Tailscale", scopeClass: "b-blue", auth: "Jellyfin SSO", notes: "Media request portal authenticating directly against http://jellyfin:8096." },
+    ];
+
+    const APPS = [
+      {
+        name: "Docker Socket Proxy",
+        container: "docker-socket-proxy",
+        image: "tecnativa/docker-socket-proxy:latest",
+        tier: "core",
+        cats: ["core", "security", "infra"],
+        network: "smarthome bridge (hostname: docker-socket-proxy)",
+        ports: "127.0.0.1:2375 -> 2375 (loopback-only for host-mode beszel-agent; never LAN-exposed)",
+        proxy: "None (internal API broker only)",
+        volumes: ["/var/run/docker.sock -> /var/run/docker.sock:ro"],
+        env: "CONTAINERS=1, EVENTS=1, INFO=1, IMAGES=1, NETWORKS=1, PING=1, VERSION=1; POST=0, EXEC=0, SECRETS=0, VOLUMES=0, ALLOW_*=0",
+        security: "security_opt: no-new-privileges:true | Enforces HTTP GET-only Docker API boundary",
+        notes: "Eliminates direct /var/run/docker.sock mounts from Homepage, Dozzle, Diun, Uptime Kuma, and Beszel Agent. Prevents compromised monitoring containers from spawning root containers via POST/EXEC.",
+        sourceName: "Docker Socket Proxy",
+        site: "https://github.com/Tecnativa/docker-socket-proxy",
+        repo: "https://github.com/Tecnativa/docker-socket-proxy",
+        docs: "https://github.com/Tecnativa/docker-socket-proxy#readme"
+      },
+      {
+        name: "Portainer CE",
+        container: "portainer",
+        image: "portainer/portainer-ce:lts",
+        tier: "core",
+        cats: ["core", "infra"],
+        network: "smarthome bridge",
+        ports: "0.0.0.0:9443 -> 9443 (HTTPS); internal 9000 for NPM",
+        proxy: "http://portainer.<LOCAL_DOMAIN> -> http://portainer:9000",
+        volumes: ["/var/run/docker.sock -> /var/run/docker.sock (R/W)", "./data/portainer -> /data"],
+        env: "TZ",
+        security: "security_opt: no-new-privileges:true | Mandatory admin login (locks setup after 5 min; restart container if timed out) | Only app container with R/W docker.sock",
+        notes: "Visual container, volume, and stack manager. Required to start/stop/update containers interactively without SSH.",
+        sourceName: "Portainer CE",
+        site: "https://www.portainer.io/",
+        repo: "https://github.com/portainer/portainer",
+        docs: "https://docs.portainer.io/"
+      },
+      {
+        name: "Nginx Proxy Manager",
+        container: "nginx-proxy-manager",
+        image: "jc21/nginx-proxy-manager:latest",
+        tier: "core",
+        cats: ["core", "security", "infra"],
+        network: "smarthome bridge (static IP 172.30.0.100) + extra_hosts: host.docker.internal:host-gateway",
+        ports: "0.0.0.0:80 -> 80, 0.0.0.0:443 -> 443, 0.0.0.0:81 -> 81 (Admin UI)",
+        proxy: "http://proxy.<LOCAL_DOMAIN> -> http://nginx-proxy-manager:81",
+        volumes: ["./data/nginx-proxy-manager/data -> /data", "./data/nginx-proxy-manager/letsencrypt -> /etc/letsencrypt"],
+        env: "TZ (NPM_EMAIL & NPM_PASSWORD used by setup.py for first-boot credential rotation & API wiring)",
+        security: "Default admin@example.com / changeme auto-rotated on first boot by setup.py | Static IP pinned in Home Assistant trusted_proxies",
+        notes: "Terminates all *.home.lan routes with WebSockets enabled. Uses host.docker.internal:8123 when Home Assistant runs in Linux host mode.",
+        sourceName: "Nginx Proxy Manager",
+        site: "https://nginxproxymanager.com/",
+        repo: "https://github.com/NginxProxyManager/nginx-proxy-manager",
+        docs: "https://nginxproxymanager.com/guide/"
+      },
+      {
+        name: "Pi-hole v6",
+        container: "pihole",
+        image: "pihole/pihole:latest",
+        tier: "core",
+        cats: ["core", "security", "infra"],
+        network: "smarthome bridge (static IP 172.30.0.53)",
+        ports: "0.0.0.0:53/tcp+udp -> 53, 0.0.0.0:8053 -> 80 (Web Admin)",
+        proxy: "http://pihole.<LOCAL_DOMAIN>/admin -> http://pihole:80",
+        volumes: ["./data/pihole/etc-pihole -> /etc/pihole"],
+        env: "FTLCONF_webserver_api_password=PIHOLE_PASSWORD, FTLCONF_dns_listeningMode=ALL, FTLCONF_dns_upstreams, FTLCONF_dns_dnssec, FTLCONF_dns_hosts (22 local hostnames)",
+        security: "cap_add: NET_ADMIN | Password-protected admin UI | DNSSEC enabled | NEVER expose port 53 to WAN",
+        notes: "Moved web UI to :8053 so NPM owns :80/:443. On Ubuntu/Debian, bootstrap.sh disables systemd-resolved stub listener via /etc/systemd/resolved.conf.d/99-homelab-pihole.conf.",
+        sourceName: "Pi-hole",
+        site: "https://pi-hole.net/",
+        repo: "https://github.com/pi-hole/pi-hole",
+        docs: "https://docs.pi-hole.net/"
+      },
+      {
+        name: "Homepage",
+        container: "homepage",
+        image: "ghcr.io/gethomepage/homepage:latest",
+        tier: "core",
+        cats: ["core", "infra"],
+        network: "smarthome bridge + extra_hosts: host.docker.internal:host-gateway",
+        ports: "0.0.0.0:3000 -> 3000",
+        proxy: "http://home.<LOCAL_DOMAIN> -> http://homepage:3000",
+        volumes: ["./data/homepage -> /app/config (docker.yaml targets docker-socket-proxy:2375)"],
+        env: "TZ, HOMEPAGE_ALLOWED_HOSTS (default '*', tighten to HOST_IP:3000,home.home.lan if desired)",
+        security: "security_opt: no-new-privileges:true | Zero direct docker.sock access (uses read-only docker-socket-proxy)",
+        notes: "Auto-discovers active containers via Docker labels and connects live Pi-hole v6 & NPM API widgets out of the box.",
+        sourceName: "Homepage",
+        site: "https://gethomepage.dev/",
+        repo: "https://github.com/gethomepage/homepage",
+        docs: "https://gethomepage.dev/configs/"
+      },
+      {
+        name: "Home Assistant",
+        container: "homeassistant",
+        image: "ghcr.io/home-assistant/home-assistant:stable",
+        tier: "core",
+        cats: ["core", "smart"],
+        network: "Linux: network_mode: host (via docker-compose.ha-host.yml) | macOS/Windows: smarthome bridge",
+        ports: "0.0.0.0:8123 -> 8123 (host NIC on Linux; published port on Desktop)",
+        proxy: "http://ha.<LOCAL_DOMAIN> -> http://${HA_UPSTREAM_HOST}:8123 (host.docker.internal on Linux)",
+        volumes: ["./data/homeassistant -> /config", "./user-guide.html -> /config/www/user-guide.html:ro", "./technical-guide.html -> /config/www/technical-guide.html:ro"],
+        env: "TZ (HA_NETWORK_MODE, HA_UPSTREAM_HOST, COMPOSE_FILE managed in .env by setup.py)",
+        security: "Admin account + optional MFA | trusted_proxies pinned to 172.30.0.100, 172.17.0.1, 100.64.0.0/10, 127.0.0.1, ::1 | 14-day SQLite recorder retention",
+        notes: "Host networking on Linux enables full LAN mDNS/SSDP/Matter/HomeKit/Sonos/Cast discovery. Connect HA to local MQTT/Frigate via 127.0.0.1:<port> in host mode.",
+        sourceName: "Home Assistant",
+        site: "https://www.home-assistant.io/",
+        repo: "https://github.com/home-assistant/core",
+        docs: "https://www.home-assistant.io/docs/"
+      },
+      {
+        name: "Jellyfin",
+        container: "jellyfin",
+        image: "jellyfin/jellyfin:latest",
+        tier: "core",
+        cats: ["core", "media"],
+        network: "smarthome bridge",
+        ports: "0.0.0.0:8096 -> 8096 (Web UI/Stream), 0.0.0.0:7359/udp -> 7359/udp (LAN discovery)",
+        proxy: "http://jellyfin.<LOCAL_DOMAIN> -> http://jellyfin:8096",
+        volumes: ["./data/jellyfin/config -> /config", "./data/jellyfin/cache -> /cache (excluded from --backup)", "${MEDIA_PATH} -> /media"],
+        env: "TZ, JELLYFIN_PublishedServerUrl=http://${HOST_IP}:8096",
+        security: "security_opt: no-new-privileges:true | User authentication required",
+        notes: "Uncomment devices: /dev/dri:/dev/dri on Intel Linux boxes for QuickSync hardware transcoding. Pair Live TV with Rebel IPTV at http://iptv:8080 and http://iptv:8080/epg.xml.",
+        sourceName: "Jellyfin",
+        site: "https://jellyfin.org/",
+        repo: "https://github.com/jellyfin/jellyfin",
+        docs: "https://jellyfin.org/docs/"
+      },
+      {
+        name: "Rebel IPTV",
+        container: "rebel-iptv",
+        image: "rebeliptv/iptv:latest",
+        tier: "core",
+        cats: ["core", "media"],
+        network: "smarthome bridge (alias: iptv)",
+        ports: "0.0.0.0:8080 -> 8080",
+        proxy: "http://iptv.<LOCAL_DOMAIN> -> http://iptv:8080",
+        volumes: ["./data/rebel-iptv -> /app/data"],
+        env: "TZ",
+        security: "security_opt: no-new-privileges:true | /var/run/docker.sock intentionally REMOVED | Enable API key under Settings -> Security",
+        notes: "Serves HDHomeRun tuner, /playlist M3U, and /epg.xml internally to Jellyfin over smarthome bridge. Update via Portainer or docker compose pull.",
+        sourceName: "Rebel IPTV",
+        site: "https://rebeliptv.com/",
+        repo: "https://hub.docker.com/r/rebeliptv/iptv",
+        docs: "https://rebeliptv.com/"
+      },
+      {
+        name: "Tailscale",
+        container: "tailscale",
+        image: "tailscale/tailscale:latest",
+        tier: "core",
+        cats: ["core", "security"],
+        network: "smarthome bridge (static IP 172.30.0.250; optional host mode on Linux)",
+        ports: "Outbound WireGuard (no inbound router ports needed; optional 41641/udp)",
+        proxy: "Managed via https://login.tailscale.com/admin/machines",
+        volumes: ["./data/tailscale/state -> /var/lib/tailscale"],
+        env: "TS_HOSTNAME, TS_AUTHKEY, TS_USERSPACE=false, TS_ROUTES=172.30.0.0/24,<LAN_CIDR>, TS_ACCEPT_DNS=false, TS_EXTRA_ARGS",
+        security: "cap_add: NET_ADMIN, NET_RAW | device: /dev/net/tun | WireGuard end-to-end encryption + Tailnet ACLs",
+        notes: "Advertises Docker & home LAN subnets remotely. Approve routes in Tailscale Admin Console and point Tailnet DNS to HOST_IP or 172.30.0.53.",
+        sourceName: "Tailscale",
+        site: "https://tailscale.com/",
+        repo: "https://github.com/tailscale/tailscale",
+        docs: "https://tailscale.com/kb/1019/subnets"
+      },
+      {
+        name: "RustDesk ID Server (hbbs)",
+        container: "rustdesk-hbbs",
+        image: "rustdesk/rustdesk-server:latest",
+        tier: "core",
+        cats: ["core", "security"],
+        network: "smarthome bridge (static IP 172.30.0.120, alias: hbbs)",
+        ports: "0.0.0.0:21115/tcp, 0.0.0.0:21116/tcp+udp",
+        proxy: "DNS record: rustdesk.<LOCAL_DOMAIN> (TCP/UDP, not HTTP-proxied)",
+        volumes: ["./data/rustdesk -> /root (shared Ed25519 keypair)"],
+        env: "TZ; command: hbbs -r ${RUSTDESK_RELAY_HOST:-HOST_IP}:21117 -k _",
+        security: "security_opt: no-new-privileges:true | Strict key-only encryption (-k _); rejects unauthenticated clients",
+        notes: "Private remote desktop signaling server. Clients configure ID Server = HOST_IP (or rustdesk.home.lan / 172.30.0.120) and Key = data/rustdesk/id_ed25519.pub.",
+        sourceName: "RustDesk Server",
+        site: "https://rustdesk.com/",
+        repo: "https://github.com/rustdesk/rustdesk-server",
+        docs: "https://rustdesk.com/docs/en/self-host/"
+      },
+      {
+        name: "RustDesk Relay Server (hbbr)",
+        container: "rustdesk-hbbr",
+        image: "rustdesk/rustdesk-server:latest",
+        tier: "core",
+        cats: ["core", "security"],
+        network: "smarthome bridge (static IP 172.30.0.121, alias: hbbr)",
+        ports: "0.0.0.0:21117/tcp",
+        proxy: "Auto-advertised by hbbs via -r flag",
+        volumes: ["./data/rustdesk -> /root (same Ed25519 keypair as hbbs)"],
+        env: "TZ; command: hbbr -k _",
+        security: "security_opt: no-new-privileges:true | Strict key-only encrypted relay (-k _)",
+        notes: "Bridges encrypted RustDesk sessions when peer-to-peer hole punching isn't possible.",
+        sourceName: "RustDesk Server",
+        site: "https://rustdesk.com/",
+        repo: "https://github.com/rustdesk/rustdesk-server",
+        docs: "https://rustdesk.com/docs/en/self-host/rustdesk-server-oss/docker/"
+      },
+      {
+        name: "Uptime Kuma v2",
+        container: "uptime-kuma",
+        image: "louislam/uptime-kuma:2",
+        tier: "core",
+        cats: ["core", "infra"],
+        network: "smarthome bridge + extra_hosts: host.docker.internal:host-gateway",
+        ports: "0.0.0.0:3001 -> 3001",
+        proxy: "http://uptime.<LOCAL_DOMAIN> -> http://uptime-kuma:3001",
+        volumes: ["./data/uptime-kuma -> /app/data"],
+        env: "TZ",
+        security: "security_opt: no-new-privileges:true | Admin login required | Zero direct docker.sock access (add TCP Docker Host http://docker-socket-proxy:2375 in UI)",
+        notes: "Monitor internal bridge services by hostname (e.g., http://jellyfin:8096/health), host-mode Home Assistant via http://host.docker.internal:8123, and RustDesk TCP ports 21116/21117.",
+        sourceName: "Uptime Kuma",
+        site: "https://uptime.kuma.pet/",
+        repo: "https://github.com/louislam/uptime-kuma",
+        docs: "https://github.com/louislam/uptime-kuma/wiki"
+      },
+      {
+        name: "Beszel Hub",
+        container: "beszel",
+        image: "henrygd/beszel:latest",
+        tier: "core",
+        cats: ["core", "infra"],
+        network: "smarthome bridge",
+        ports: "0.0.0.0:8090 -> 8090",
+        proxy: "http://metrics.<LOCAL_DOMAIN> -> http://beszel:8090",
+        volumes: ["./data/beszel/data -> /beszel_data", "./data/beszel/socket -> /beszel_socket"],
+        env: "TZ, APP_URL=http://${HOST_IP}:8090",
+        security: "security_opt: no-new-privileges:true | Admin login required | Local Unix socket IPC with agent",
+        notes: "On first login, click Add System -> Host/IP: /beszel_socket/beszel.sock -> paste generated KEY & TOKEN into .env and run docker compose up -d.",
+        sourceName: "Beszel",
+        site: "https://beszel.dev/",
+        repo: "https://github.com/henrygd/beszel",
+        docs: "https://beszel.dev/guide/getting-started"
+      },
+      {
+        name: "Beszel Agent",
+        container: "beszel-agent",
+        image: "henrygd/beszel-agent:latest",
+        tier: "core",
+        cats: ["core", "infra"],
+        network: "network_mode: host (officially required for host NIC & CPU temp sensors)",
+        ports: "None (communicates over Unix socket /beszel_socket/beszel.sock)",
+        proxy: "None (local telemetry collector)",
+        volumes: ["./data/beszel/agent -> /var/lib/beszel-agent", "./data/beszel/socket -> /beszel_socket"],
+        env: "TZ, DOCKER_HOST=tcp://127.0.0.1:2375, LISTEN=/beszel_socket/beszel.sock, HUB_URL=http://127.0.0.1:8090, KEY, TOKEN",
+        security: "security_opt: no-new-privileges:true | Zero direct docker.sock access (reads container stats via loopback docker-socket-proxy)",
+        notes: "Collects host CPU, RAM, disk I/O, network stats, temps, and per-container usage with minimal overhead.",
+        sourceName: "Beszel",
+        site: "https://beszel.dev/",
+        repo: "https://github.com/henrygd/beszel",
+        docs: "https://beszel.dev/guide/agent-installation"
+      },
+      {
+        name: "Dozzle",
+        container: "dozzle",
+        image: "amir20/dozzle:latest",
+        tier: "core",
+        cats: ["core", "security", "infra"],
+        network: "smarthome bridge",
+        ports: "${DOZZLE_BIND_IP:-127.0.0.1}:8888 -> 8080 (fail-closed loopback until bcrypt auth enabled)",
+        proxy: "http://logs.<LOCAL_DOMAIN> -> http://dozzle:8080",
+        volumes: ["./data/dozzle -> /data (stores chmod-600 users.yml)"],
+        env: "DOCKER_HOST=tcp://docker-socket-proxy:2375, DOZZLE_AUTH_PROVIDER, DOZZLE_NO_ANALYTICS=true, DOZZLE_TAILSIZE=300",
+        security: "security_opt: no-new-privileges:true | Bcrypt auth auto-provisioned by setup.py (admin / DOZZLE_PASSWORD) | Zero direct docker.sock access",
+        notes: "Streams real-time logs across all containers without SSH. Kept strictly on 127.0.0.1:8888 if auth has not been provisioned so container secrets never leak to the LAN.",
+        sourceName: "Dozzle",
+        site: "https://dozzle.dev/",
+        repo: "https://github.com/amir20/dozzle",
+        docs: "https://dozzle.dev/guide/authentication"
+      },
+      {
+        name: "FileBrowser",
+        container: "filebrowser",
+        image: "filebrowser/filebrowser:latest",
+        tier: "core",
+        cats: ["core", "tools"],
+        network: "smarthome bridge",
+        ports: "0.0.0.0:8085 -> 80",
+        proxy: "http://files.<LOCAL_DOMAIN> -> http://filebrowser:80",
+        volumes: ["${MEDIA_PATH} -> /srv", "./data/filebrowser/database -> /database", "./data/filebrowser/config -> /config"],
+        env: "TZ, FB_ROOT=/srv, FB_DATABASE=/database/filebrowser.db, FB_PORT=80, FB_ADDRESS=0.0.0.0",
+        security: "security_opt: no-new-privileges:true | Random first-boot admin password (change immediately in Settings)",
+        notes: "Scoped strictly to MEDIA_PATH (never mounts host root or ./data). Ideal for uploading movies/shows straight into Jellyfin.",
+        sourceName: "FileBrowser",
+        site: "https://filebrowser.org/",
+        repo: "https://github.com/filebrowser/filebrowser",
+        docs: "https://filebrowser.org/installation"
+      },
+      {
+        name: "Stirling-PDF",
+        container: "stirling-pdf",
+        image: "stirlingtools/stirling-pdf:latest",
+        tier: "core",
+        cats: ["core", "tools"],
+        network: "smarthome bridge",
+        ports: "0.0.0.0:8086 -> 8080",
+        proxy: "http://pdf.<LOCAL_DOMAIN> -> http://stirling-pdf:8080",
+        volumes: ["./data/stirling-pdf/{configs,logs,customFiles,pipeline,tessdata}"],
+        env: "TZ, DOCKER_ENABLE_SECURITY=false (set true for logins), JAVA_OPTS=-Xmx768m, mem_limit: 1536m",
+        security: "Memory-capped (1.5 GB) | Local-only processing (no cloud uploads) | Enable DOCKER_ENABLE_SECURITY=true on untrusted LANs",
+        notes: "Full local PDF suite (merge, split, OCR, sign). Swap image to latest-ultra-lite if you don't need LibreOffice/OCR conversions.",
+        sourceName: "Stirling-PDF",
+        site: "https://www.stirlingpdf.com/",
+        repo: "https://github.com/Stirling-Tools/Stirling-PDF",
+        docs: "https://docs.stirlingpdf.com/"
+      },
+      {
+        name: "Diun",
+        container: "diun",
+        image: "crazymax/diun:latest",
+        tier: "core",
+        cats: ["core", "infra"],
+        network: "smarthome bridge",
+        ports: "None (background daemon)",
+        proxy: "None (pushes to Discord / ntfy when configured)",
+        volumes: ["./data/diun -> /data"],
+        env: "DIUN_PROVIDERS_DOCKER=true, DIUN_PROVIDERS_DOCKER_ENDPOINT=tcp://docker-socket-proxy:2375, DIUN_WATCH_SCHEDULE=0 8 * * *",
+        security: "security_opt: no-new-privileges:true | Notify-only (never restarts containers unattended) | Zero direct docker.sock access",
+        notes: "Checks upstream registries daily for new digests. Configure DIUN_DISCORD_WEBHOOK or DIUN_NTFY_TOPIC in .env and uncomment provider env vars in docker-compose.yml.",
+        sourceName: "Diun",
+        site: "https://crazymax.dev/diun/",
+        repo: "https://github.com/crazy-max/diun",
+        docs: "https://crazymax.dev/diun/config/"
+      },
+      {
+        name: "Immich Photos (4 Containers)",
+        container: "immich-server + immich-machine-learning + immich-redis + immich-postgres",
+        image: "ghcr.io/immich-app/immich-server:release (+ ML, valkey:9-alpine, postgres:14-vectorchord)",
+        tier: "optional",
+        profile: "immich",
+        cats: ["optional", "media"],
+        network: "smarthome bridge (DB & Valkey strictly internal — zero host ports)",
+        ports: "0.0.0.0:2283 -> 2283 (immich-server only)",
+        proxy: "http://photos.<LOCAL_DOMAIN> -> http://immich-server:2283",
+        volumes: ["${IMMICH_UPLOAD_PATH} -> /usr/src/app/upload", "./data/immich/postgres -> /var/lib/postgresql/data", "./data/immich/model-cache -> /cache"],
+        env: "IMMICH_VERSION, IMMICH_DB_PASSWORD (auto-generated by setup.py), IMMICH_UPLOAD_PATH",
+        security: "security_opt: no-new-privileges:true on all 4 containers | Random DB password | User accounts required",
+        notes: "Self-hosted Google Photos (~1.5–2 GB RAM when enabled). Postgres & Valkey are never exposed to the host.",
+        sourceName: "Immich",
+        site: "https://immich.app/",
+        repo: "https://github.com/immich-app/immich",
+        docs: "https://immich.app/docs/"
+      },
+      {
+        name: "Vaultwarden",
+        container: "vaultwarden",
+        image: "vaultwarden/server:alpine",
+        tier: "optional",
+        profile: "vaultwarden",
+        cats: ["optional", "security", "tools"],
+        network: "smarthome bridge",
+        ports: "0.0.0.0:8222 -> 80",
+        proxy: "http://vault.<LOCAL_DOMAIN> -> http://vaultwarden:80 (add HTTPS cert in NPM or Tailscale Serve)",
+        volumes: ["./data/vaultwarden -> /data"],
+        env: "TZ, DOMAIN=https://vault.${LOCAL_DOMAIN}, SIGNUPS_ALLOWED=${VAULTWARDEN_SIGNUPS:-true}",
+        security: "security_opt: no-new-privileges:true | Browsers enforce HTTPS WebCrypto | Flip VAULTWARDEN_SIGNUPS=false after onboarding",
+        notes: "Bitwarden-compatible vault (~30 MB RAM). Always terminate TLS via Nginx Proxy Manager or Tailscale Serve before entering passwords.",
+        sourceName: "Vaultwarden",
+        site: "https://github.com/dani-garcia/vaultwarden",
+        repo: "https://github.com/dani-garcia/vaultwarden",
+        docs: "https://github.com/dani-garcia/vaultwarden/wiki"
+      },
+      {
+        name: "Mealie",
+        container: "mealie",
+        image: "ghcr.io/mealie-recipes/mealie:latest",
+        tier: "optional",
+        profile: "mealie",
+        cats: ["optional", "tools"],
+        network: "smarthome bridge",
+        ports: "0.0.0.0:9925 -> 9000",
+        proxy: "http://recipes.<LOCAL_DOMAIN> -> http://mealie:9000",
+        volumes: ["./data/mealie -> /app/data"],
+        env: "TZ, DB_ENGINE=sqlite, ALLOW_SIGNUP=true (set false after onboarding), BASE_URL",
+        security: "security_opt: no-new-privileges:true | User authentication required",
+        notes: "Self-hosted recipe book using embedded SQLite (~120 MB RAM, no extra DB container).",
+        sourceName: "Mealie",
+        site: "https://mealie.io/",
+        repo: "https://github.com/mealie-recipes/mealie",
+        docs: "https://docs.mealie.io/"
+      },
+      {
+        name: "Paperless-ngx (2 Containers)",
+        container: "paperless + paperless-redis",
+        image: "ghcr.io/paperless-ngx/paperless-ngx:latest + valkey:9-alpine",
+        tier: "optional",
+        profile: "paperless",
+        cats: ["optional", "tools"],
+        network: "smarthome bridge (Valkey strictly internal)",
+        ports: "0.0.0.0:8010 -> 8000",
+        proxy: "http://docs.<LOCAL_DOMAIN> -> http://paperless:8000",
+        volumes: ["./data/paperless/{data,media,export,consume,redis}"],
+        env: "PAPERLESS_SECRET_KEY & PAPERLESS_ADMIN_PASSWORD (auto-generated by setup.py), PAPERLESS_DBENGINE=sqlite, PAPERLESS_OCR_LANGUAGE=eng",
+        security: "Random 40-char secret key & admin password generated automatically | Valkey internal-only",
+        notes: "Drop PDFs or scans into ./data/paperless/consume for automatic OCR indexing (~400 MB RAM).",
+        sourceName: "Paperless-ngx",
+        site: "https://docs.paperless-ngx.com/",
+        repo: "https://github.com/paperless-ngx/paperless-ngx",
+        docs: "https://docs.paperless-ngx.com/"
+      },
+      {
+        name: "Eclipse Mosquitto",
+        container: "mosquitto",
+        image: "eclipse-mosquitto:2",
+        tier: "optional",
+        profile: "zigbee / frigate",
+        cats: ["optional", "smart", "security"],
+        network: "smarthome bridge",
+        ports: "127.0.0.1:1883 -> 1883 (loopback-only for host-mode HA; bridge apps use mosquitto:1883; WS 9001 disabled)",
+        proxy: "None (internal MQTT broker)",
+        volumes: ["./data/mosquitto/config -> /mosquitto/config", "./data/mosquitto/data -> /mosquitto/data", "./data/mosquitto/log -> /mosquitto/log"],
+        env: "Configured via data/mosquitto/config/mosquitto.conf",
+        security: "security_opt: no-new-privileges:true | Never exposed to LAN or browser WebSockets | Add password_file if ever opening to LAN",
+        notes: "Shared MQTT broker auto-started when zigbee or frigate is enabled. Point Home Assistant MQTT integration to 127.0.0.1:1883 (Linux host mode) or mosquitto:1883 (bridge mode).",
+        sourceName: "Eclipse Mosquitto",
+        site: "https://mosquitto.org/",
+        repo: "https://github.com/eclipse-mosquitto/mosquitto",
+        docs: "https://mosquitto.org/documentation/"
+      },
+      {
+        name: "Zigbee2MQTT",
+        container: "zigbee2mqtt",
+        image: "koenkk/zigbee2mqtt:latest",
+        tier: "optional",
+        profile: "zigbee",
+        cats: ["optional", "smart"],
+        network: "smarthome bridge",
+        ports: "0.0.0.0:8081 -> 8080",
+        proxy: "http://zigbee.<LOCAL_DOMAIN> -> http://zigbee2mqtt:8080",
+        volumes: ["./data/zigbee2mqtt -> /app/data (optional USB device ${ZIGBEE_DEVICE})"],
+        env: "TZ, ZIGBEE2MQTT_CONFIG_FRONTEND_AUTH_TOKEN=${ZIGBEE_AUTH_TOKEN}",
+        security: "security_opt: no-new-privileges:true | Auto-generated frontend auth token (ZIGBEE_AUTH_TOKEN) | Generates random Zigbee network_key on first boot",
+        notes: "Pre-wired to mqtt://mosquitto:1883. Uncomment devices: in docker-compose.yml for USB Zigbee dongles, or set a PoE TCP coordinator in data/zigbee2mqtt/configuration.yaml.",
+        sourceName: "Zigbee2MQTT",
+        site: "https://www.zigbee2mqtt.io/",
+        repo: "https://github.com/Koenkk/zigbee2mqtt",
+        docs: "https://www.zigbee2mqtt.io/guide/getting-started/"
+      },
+      {
+        name: "Frigate NVR",
+        container: "frigate",
+        image: "ghcr.io/blakeblackshear/frigate:stable",
+        tier: "optional",
+        profile: "frigate",
+        cats: ["optional", "smart", "security"],
+        network: "smarthome bridge",
+        ports: "127.0.0.1:5000 -> 5000 (internal API, loopback-only), 0.0.0.0:8971 -> 8971 (HTTPS Auth UI), 8554, 8555/tcp+udp",
+        proxy: "http://cameras.<LOCAL_DOMAIN> -> https://frigate:8971 (authenticated)",
+        volumes: ["./data/frigate/config -> /config", "./data/frigate/media -> /media/frigate", "tmpfs 512 MB -> /tmp/cache"],
+        env: "TZ; shm_size: 256mb (increase to 512mb+ for multiple 4K streams)",
+        security: "security_opt: no-new-privileges:true | Unauthenticated port 5000 locked to 127.0.0.1; user UI served only on authenticated HTTPS :8971",
+        notes: "Local AI camera NVR pre-wired to mosquitto:1883. Uncomment /dev/dri/renderD128 (Intel QuickSync) or /dev/bus/usb (Coral TPU) on Linux.",
+        sourceName: "Frigate NVR",
+        site: "https://frigate.video/",
+        repo: "https://github.com/blakeblackshear/frigate",
+        docs: "https://docs.frigate.video/"
+      },
+      {
+        name: "Scrypted",
+        container: "scrypted",
+        image: "ghcr.io/koush/scrypted:latest",
+        tier: "optional",
+        profile: "scrypted",
+        cats: ["optional", "smart"],
+        network: "smarthome bridge (optional network_mode: host on Linux for HomeKit mDNS)",
+        ports: "0.0.0.0:10443 -> 10443 (HTTPS), 0.0.0.0:11080 -> 11080 (HTTP)",
+        proxy: "http://scrypted.<LOCAL_DOMAIN> -> http://scrypted:11080",
+        volumes: ["./data/scrypted -> /server/volume"],
+        env: "TZ, SCRYPTED_DOCKER_AVAHI=true",
+        security: "security_opt: no-new-privileges:true | Admin login required",
+        notes: "Ultra-low-latency bridge for RTSP/ONVIF/Ring/UniFi cameras into Apple HomeKit Secure Video and Google Home (~150 MB RAM).",
+        sourceName: "Scrypted",
+        site: "https://www.scrypted.app/",
+        repo: "https://github.com/koush/scrypted",
+        docs: "https://docs.scrypted.app/"
+      },
+      {
+        name: "Audiobookshelf",
+        container: "audiobookshelf",
+        image: "ghcr.io/advplyr/audiobookshelf:latest",
+        tier: "optional",
+        profile: "audiobookshelf",
+        cats: ["optional", "media"],
+        network: "smarthome bridge",
+        ports: "0.0.0.0:13378 -> 80",
+        proxy: "http://books.<LOCAL_DOMAIN> -> http://audiobookshelf:80",
+        volumes: ["./data/audiobookshelf/{config,metadata}", "${MEDIA_PATH}/audiobooks -> /audiobooks", "${MEDIA_PATH}/podcasts -> /podcasts"],
+        env: "TZ",
+        security: "security_opt: no-new-privileges:true | User authentication required",
+        notes: "Self-hosted audiobook & podcast server (~80 MB RAM) with synced mobile progress.",
+        sourceName: "Audiobookshelf",
+        site: "https://www.audiobookshelf.org/",
+        repo: "https://github.com/advplyr/audiobookshelf",
+        docs: "https://www.audiobookshelf.org/docs/"
+      },
+      {
+        name: "Jellyseerr",
+        container: "jellyseerr",
+        image: "fallenbagel/jellyseerr:latest",
+        tier: "optional",
+        profile: "jellyseerr",
+        cats: ["optional", "media"],
+        network: "smarthome bridge",
+        ports: "0.0.0.0:5055 -> 5055",
+        proxy: "http://requests.<LOCAL_DOMAIN> -> http://jellyseerr:5055",
+        volumes: ["./data/jellyseerr -> /app/config"],
+        env: "TZ, LOG_LEVEL=info",
+        security: "security_opt: no-new-privileges:true | Authenticates via Jellyfin user accounts",
+        notes: "Family media request portal (~120 MB RAM). Point Jellyseerr internally to http://jellyfin:8096 during first-boot wizard.",
+        sourceName: "Jellyseerr",
+        site: "https://github.com/fallenbagel/jellyseerr",
+        repo: "https://github.com/fallenbagel/jellyseerr",
+        docs: "https://docs.jellyseerr.dev/"
+      }
+    ];
+
+    function esc(s) {
+      return String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function renderPorts() {
+      const tbody = document.getElementById("portTableBody");
+      tbody.innerHTML = PORTS.map((p) => `
+        <tr>
+          <td><code>${esc(p.host)}</code></td>
+          <td><code>${esc(p.container)}</code></td>
+          <td><strong>${esc(p.svc)}</strong></td>
+          <td><span class="badge ${p.scopeClass}">${esc(p.scope)}</span></td>
+          <td>${esc(p.auth)}</td>
+          <td>${esc(p.notes)}</td>
+        </tr>
+      `).join("");
+    }
+
+    let activeFilter = "all";
+    function renderApps() {
+      const q = (document.getElementById("specSearch").value || "").trim().toLowerCase();
+      const grid = document.getElementById("specGrid");
+      const filtered = APPS.filter((a) => {
+        const matchCat = activeFilter === "all" || a.cats.includes(activeFilter);
+        if (!matchCat) return false;
+        if (!q) return true;
+        const hay = [
+          a.name, a.container, a.image, a.profile || "", a.network, a.ports,
+          a.proxy, a.volumes.join(" "), a.env, a.security, a.notes
+        ].join(" ").toLowerCase();
+        return hay.includes(q);
+      });
+
+      if (!filtered.length) {
+        grid.innerHTML = `<div class="card"><p>No services matched your filter. Try clearing the search box.</p></div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map((a) => `
+        <article class="spec-card">
+          <div class="spec-head">
+            <div>
+              <h3 class="spec-title">${esc(a.name)}</h3>
+              <div class="spec-img">${esc(a.image)}</div>
+            </div>
+            <div class="spec-badges">
+              <span class="badge ${a.tier === "core" ? "b-blue" : "b-purple"}">${a.tier === "core" ? "Core" : "Optional: " + esc(a.profile)}</span>
+            </div>
+          </div>
+          <dl class="spec-dl">
+            <dt>Container</dt>
+            <dd><code>${esc(a.container)}</code></dd>
+            <dt>Network</dt>
+            <dd>${esc(a.network)}</dd>
+            <dt>Ports &amp; Bind</dt>
+            <dd><code>${esc(a.ports)}</code></dd>
+            <dt>Reverse Proxy</dt>
+            <dd>${esc(a.proxy)}</dd>
+            <dt>Volumes / Dirs</dt>
+            <dd><ul class="spec-list">${a.volumes.map((v) => `<li><code>${esc(v)}</code></li>`).join("")}</ul></dd>
+            <dt>Env / Config</dt>
+            <dd><code>${esc(a.env)}</code></dd>
+            <dt>Security</dt>
+            <dd>${esc(a.security)}</dd>
+            <dt>Design Notes</dt>
+            <dd>${esc(a.notes)}</dd>
+          </dl>
+          <div class="spec-source">
+            <span><strong>Source App:</strong> <a href="${esc(a.site)}" target="_blank" rel="noopener">${esc(a.sourceName)} &#8599;</a></span>
+            <span class="spec-source-links">
+              <a href="${esc(a.repo)}" target="_blank" rel="noopener">Source / Repo</a>
+              <span aria-hidden="true">&middot;</span>
+              <a href="${esc(a.docs)}" target="_blank" rel="noopener">Official Docs</a>
+            </span>
+          </div>
+        </article>
+      `).join("");
+    }
+
+    document.querySelectorAll("#specPills .pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#specPills .pill").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeFilter = btn.dataset.filter;
+        renderApps();
+      });
+    });
+    document.getElementById("specSearch").addEventListener("input", renderApps);
+
+    const themeBtn = document.getElementById("themeBtn");
+    themeBtn.addEventListener("click", () => {
+      const root = document.documentElement;
+      const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      root.setAttribute("data-theme", next);
+      themeBtn.textContent = next === "dark" ? "Light Mode" : "Dark Mode";
+    });
+    document.getElementById("printBtn").addEventListener("click", () => window.print());
+
+    renderPorts();
+    renderApps();
+  </script>
+</body>
+</html>

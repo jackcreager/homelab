@@ -131,23 +131,27 @@ def build_state() -> dict:
     }
 
 
+def _clean(payload: dict, key: str, default: str = "") -> str:
+    return setup.sanitize_env_value(str(payload.get(key, default)))
+
+
 def validate_and_save_payload(payload: dict) -> tuple[bool, list[str], dict[str, str], list[str]]:
     errors: list[str] = []
 
-    tz = str(payload.get("TZ", "")).strip() or "America/Chicago"
-    host_ip = str(payload.get("HOST_IP", "")).strip() or "127.0.0.1"
-    local_domain = str(payload.get("LOCAL_DOMAIN", "")).strip() or "home.lan"
-    media_path = str(payload.get("MEDIA_PATH", "")).strip() or "./media"
-    pihole_pw = str(payload.get("PIHOLE_PASSWORD", "")).strip()
-    pihole_upstreams = str(payload.get("PIHOLE_UPSTREAM_DNS", "")).strip() or "1.1.1.1;9.9.9.9"
-    pihole_dnssec = "true" if str(payload.get("PIHOLE_DNSSEC", "true")).lower() in ("true", "1", "yes") else "false"
-    npm_email = str(payload.get("NPM_EMAIL", "")).strip() or "admin@example.com"
-    npm_pw = str(payload.get("NPM_PASSWORD", "")).strip()
-    ts_hostname = str(payload.get("TS_HOSTNAME", "")).strip() or "smart-home-box"
-    ts_authkey = str(payload.get("TS_AUTHKEY", "")).strip()
-    ts_routes = str(payload.get("TS_ROUTES", "")).strip() or setup.DOCKER_SUBNET
+    tz = _clean(payload, "TZ") or "America/Chicago"
+    host_ip = _clean(payload, "HOST_IP") or "127.0.0.1"
+    local_domain = _clean(payload, "LOCAL_DOMAIN") or "home.lan"
+    media_path = _clean(payload, "MEDIA_PATH") or "./media"
+    pihole_pw = _clean(payload, "PIHOLE_PASSWORD")
+    pihole_upstreams = _clean(payload, "PIHOLE_UPSTREAM_DNS") or "1.1.1.1;9.9.9.9"
+    pihole_dnssec = "true" if _clean(payload, "PIHOLE_DNSSEC", "true").lower() in ("true", "1", "yes") else "false"
+    npm_email = _clean(payload, "NPM_EMAIL") or "admin@example.com"
+    npm_pw = _clean(payload, "NPM_PASSWORD")
+    ts_hostname = _clean(payload, "TS_HOSTNAME") or "smart-home-box"
+    ts_authkey = _clean(payload, "TS_AUTHKEY")
+    ts_routes = _clean(payload, "TS_ROUTES") or setup.DOCKER_SUBNET
     ts_exit_node = bool(payload.get("TS_EXIT_NODE", False))
-    rd_relay = str(payload.get("RUSTDESK_RELAY_HOST", "")).strip()
+    rd_relay = _clean(payload, "RUSTDESK_RELAY_HOST")
     create_media = bool(payload.get("CREATE_MEDIA_DIR", True))
     ha_host_network = bool(payload.get("HA_HOST_NETWORK", setup.default_ha_network_mode() == "host"))
     ha_net_env = setup.resolve_ha_network_env("host" if ha_host_network else "bridge")
@@ -461,7 +465,8 @@ WEB_HTML = r"""<!DOCTYPE html>
         <span>Smart Home Box &mdash; Web Setup Wizard</span>
       </div>
       <div class="top-actions">
-        <a class="btn sm" href="/user-guide.html" target="_blank" rel="noopener">Open User Guide</a>
+        <a class="btn sm" href="/user-guide.html" target="_blank" rel="noopener">User Guide</a>
+        <a class="btn sm" href="/technical-guide.html" target="_blank" rel="noopener">Technical Guide</a>
         <button class="btn sm" id="backupBtn" type="button">Create Backup</button>
         <button class="btn sm danger" id="shutdownBtn" type="button">Stop Setup Server</button>
       </div>
@@ -638,6 +643,15 @@ WEB_HTML = r"""<!DOCTYPE html>
     let STATE = null;
     const selectedProfiles = new Set();
 
+    function escHtml(v) {
+      return String(v ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
     function genSecret(len = 20) {
       const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
       const arr = new Uint32Array(len);
@@ -726,11 +740,11 @@ WEB_HTML = r"""<!DOCTYPE html>
       grid.innerHTML = `
         <div class="pf-card">
           <div class="pf-lbl">Host OS &amp; Python</div>
-          <div class="pf-val">${s.os} (${s.arch}) &bull; Python ${s.python}</div>
+          <div class="pf-val">${escHtml(s.os)} (${escHtml(s.arch)}) &bull; Python ${escHtml(s.python)}</div>
         </div>
         <div class="pf-card">
           <div class="pf-lbl">Docker Compose</div>
-          <div class="pf-val ${s.compose_cmd ? "ok" : "warn"}">${s.compose_cmd || "Not found in PATH"}</div>
+          <div class="pf-val ${s.compose_cmd ? "ok" : "warn"}">${escHtml(s.compose_cmd || "Not found in PATH")}</div>
         </div>
         <div class="pf-card">
           <div class="pf-lbl">Docker Daemon</div>
@@ -738,7 +752,7 @@ WEB_HTML = r"""<!DOCTYPE html>
         </div>
         <div class="pf-card">
           <div class="pf-lbl">Detected LAN IP</div>
-          <div class="pf-val">${s.detected_ip || "127.0.0.1"} ${s.detected_cidr ? "(" + s.detected_cidr + ")" : ""}</div>
+          <div class="pf-val">${escHtml(s.detected_ip || "127.0.0.1")} ${s.detected_cidr ? "(" + escHtml(s.detected_cidr) + ")" : ""}</div>
         </div>
       `;
       if (s.port53_warn) {
@@ -760,23 +774,24 @@ WEB_HTML = r"""<!DOCTYPE html>
     }
 
     function renderLive() {
-      const host = document.getElementById("f_HOST_IP").value.trim() || "127.0.0.1";
-      const domain = document.getElementById("f_LOCAL_DOMAIN").value.trim() || "home.lan";
+      const host = escHtml(document.getElementById("f_HOST_IP").value.trim() || "127.0.0.1");
+      const domain = escHtml(document.getElementById("f_LOCAL_DOMAIN").value.trim() || "home.lan");
       const l = STATE.live;
       const grid = document.getElementById("liveGrid");
 
+      const safeTsUrl = /^https:\/\/login\.tailscale\.com\//.test(l.tailscale_login_url || "") ? escHtml(l.tailscale_login_url) : "";
       const tsVal = l.tailscale_ip
-        ? `<span class="ok">${l.tailscale_ip}</span>`
-        : l.tailscale_login_url
-          ? `<a href="${l.tailscale_login_url}" target="_blank" rel="noopener">Click to Sign In to Tailscale</a>`
+        ? `<span class="ok">${escHtml(l.tailscale_ip)}</span>`
+        : safeTsUrl
+          ? `<a href="${safeTsUrl}" target="_blank" rel="noopener">Click to Sign In to Tailscale</a>`
           : `<span class="warn">Not connected yet (launch stack first)</span>`;
 
       const rdVal = l.rustdesk_pubkey
-        ? `<code>${l.rustdesk_pubkey}</code> <button class="btn sm" onclick="navigator.clipboard.writeText('${l.rustdesk_pubkey}')">Copy</button>`
+        ? `<code>${escHtml(l.rustdesk_pubkey)}</code> <button class="btn sm" id="copyRdKeyBtn" type="button">Copy</button>`
         : `<span class="warn">Generated after first launch</span>`;
 
       const fbVal = l.filebrowser_pw
-        ? `<code>admin</code> / <code>${l.filebrowser_pw}</code>`
+        ? `<code>admin</code> / <code>${escHtml(l.filebrowser_pw)}</code>`
         : `<span style="color:var(--muted)">Check <code>docker logs filebrowser</code> on first boot</span>`;
 
       grid.innerHTML = `
@@ -786,8 +801,8 @@ WEB_HTML = r"""<!DOCTYPE html>
           <div style="font-size:0.76rem;color:var(--muted)">Proxy: http://home.${domain}</div>
         </div>
         <div class="live-item">
-          <div class="lbl">Network User Guide</div>
-          <div class="val"><a href="http://${host}:8123/local/user-guide.html" target="_blank" rel="noopener">http://${host}:8123/local/user-guide.html</a></div>
+          <div class="lbl">Network Guides</div>
+          <div class="val"><a href="http://${host}:8123/local/user-guide.html" target="_blank" rel="noopener">User Guide</a> &bull; <a href="http://${host}:8123/local/technical-guide.html" target="_blank" rel="noopener">Technical Guide</a></div>
           <div style="font-size:0.76rem;color:var(--muted)">Also open locally via top bar</div>
         </div>
         <div class="live-item">
@@ -808,6 +823,14 @@ WEB_HTML = r"""<!DOCTYPE html>
           <div style="font-size:0.76rem;color:var(--muted)">Stop/start any enabled optional app with 1 click</div>
         </div>
       `;
+      const copyBtn = document.getElementById("copyRdKeyBtn");
+      if (copyBtn && l.rustdesk_pubkey) {
+        copyBtn.addEventListener("click", () => {
+          navigator.clipboard.writeText(l.rustdesk_pubkey);
+          copyBtn.textContent = "Copied!";
+          setTimeout(() => { copyBtn.textContent = "Copy"; }, 1200);
+        });
+      }
     }
 
     function collectPayload() {
@@ -999,13 +1022,32 @@ WEB_HTML = r"""<!DOCTYPE html>
 """
 
 
-def make_handler(csrf_token: str, server_ref: list[ThreadingHTTPServer]):
+def make_handler(csrf_token: str, server_ref: list[ThreadingHTTPServer], bound_host: str = "127.0.0.1"):
     rendered_html = WEB_HTML.replace("__CSRF_TOKEN__", csrf_token).encode("utf-8")
+    allowed_hosts = {"127.0.0.1", "localhost", "::1", "[::1]"}
+    if bound_host and bound_host != "0.0.0.0":
+        allowed_hosts.add(bound_host.lower())
 
     class SetupWebHandler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args) -> None:
             # Keep terminal output clean; only log errors
             pass
+
+        def _check_host(self) -> bool:
+            if bound_host == "0.0.0.0":
+                return True
+            raw_host = (self.headers.get("Host") or "").strip().lower()
+            if not raw_host:
+                return False
+            # Strip port while preserving IPv6 brackets
+            if raw_host.startswith("["):
+                host_only = raw_host.split("]", 1)[0] + "]"
+            else:
+                host_only = raw_host.split(":", 1)[0]
+            if host_only not in allowed_hosts:
+                self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "error": "Invalid Host header."})
+                return False
+            return True
 
         def _send_bytes(self, status: int, content_type: str, data: bytes) -> None:
             self.send_response(status)
@@ -1032,16 +1074,18 @@ def make_handler(csrf_token: str, server_ref: list[ThreadingHTTPServer]):
             return json.loads(raw.decode("utf-8"))
 
         def do_GET(self) -> None:
+            if not self._check_host():
+                return
             path = self.path.split("?", 1)[0]
             if path in ("/", "/index.html"):
                 self._send_bytes(HTTPStatus.OK, "text/html; charset=utf-8", rendered_html)
                 return
-            if path == "/user-guide.html":
-                guide = setup.STACK_DIR / "user-guide.html"
+            if path in ("/user-guide.html", "/technical-guide.html"):
+                guide = setup.STACK_DIR / path.lstrip("/")
                 if guide.is_file():
                     self._send_bytes(HTTPStatus.OK, "text/html; charset=utf-8", guide.read_bytes())
                 else:
-                    self._send_bytes(HTTPStatus.NOT_FOUND, "text/plain", b"user-guide.html not found")
+                    self._send_bytes(HTTPStatus.NOT_FOUND, "text/plain", f"{guide.name} not found".encode("utf-8"))
                 return
             if path == "/api/state":
                 if not self._check_token():
@@ -1051,7 +1095,7 @@ def make_handler(csrf_token: str, server_ref: list[ThreadingHTTPServer]):
             self._send_bytes(HTTPStatus.NOT_FOUND, "text/plain", b"Not Found")
 
         def do_POST(self) -> None:
-            if not self._check_token():
+            if not self._check_host() or not self._check_token():
                 return
             path = self.path.split("?", 1)[0]
             try:
@@ -1081,6 +1125,9 @@ def make_handler(csrf_token: str, server_ref: list[ThreadingHTTPServer]):
                     return
 
                 buf = io.StringIO()
+                dozzle_notes = setup.ensure_dozzle_auth(values)
+                notes.extend(dozzle_notes)
+                setup.write_env_file(setup.ENV_FILE, values)
                 res = subprocess.run(
                     [*compose_cmd, "up", "-d", "--remove-orphans"],
                     cwd=str(setup.STACK_DIR),
@@ -1158,7 +1205,7 @@ def make_handler(csrf_token: str, server_ref: list[ThreadingHTTPServer]):
 def run_web_server(host: str = "127.0.0.1", port: int = 8765, open_browser: bool = True) -> int:
     csrf_token = secrets.token_urlsafe(24)
     server_ref: list[ThreadingHTTPServer] = []
-    handler = make_handler(csrf_token, server_ref)
+    handler = make_handler(csrf_token, server_ref, bound_host=host)
 
     try:
         httpd = ThreadingHTTPServer((host, port), handler)
@@ -1172,7 +1219,16 @@ def run_web_server(host: str = "127.0.0.1", port: int = 8765, open_browser: bool
 
     setup.banner("Smart Home Box — Web Setup Wizard")
     print(f"  Open in browser : {setup.green(url)}")
-    print(f"  Bound locally   : {host}:{actual_port} (private to this machine)")
+    if host in ("127.0.0.1", "localhost", "::1"):
+        print(f"  Bound locally   : {host}:{actual_port} (private to this machine)")
+    else:
+        print(
+            setup.yellow(
+                f"  SECURITY WARNING: Bound to {host}:{actual_port} over unencrypted HTTP!\n"
+                "                    Anyone on this network can view/submit secrets while running.\n"
+                "                    Prefer an SSH tunnel instead: ssh -L 8765:127.0.0.1:8765 user@host"
+            )
+        )
     print("  Press Ctrl+C (or click 'Stop Setup Server' in the browser) when finished.\n")
 
     if open_browser:

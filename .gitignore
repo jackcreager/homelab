@@ -21,6 +21,7 @@ data/rustdesk/
 data/beszel/
 data/filebrowser/
 data/stirling-pdf/
+data/dozzle/
 data/diun/
 data/immich/
 data/vaultwarden/
@@ -29,6 +30,7 @@ data/paperless/
 data/scrypted/
 data/audiobookshelf/
 data/jellyseerr/
+data/mosquitto/config/passwd
 data/mosquitto/data/
 data/mosquitto/log/
 data/zigbee2mqtt/*

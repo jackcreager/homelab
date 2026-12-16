@@ -859,6 +859,7 @@
       <div class="hero-actions">
         <a class="hero-btn" href="#everyday">Everyday User Guide (Start Here)</a>
         <a class="hero-btn outline" href="#apps">Browse All Apps</a>
+        <a class="hero-btn outline" href="./technical-guide.html">Technical &amp; Security Reference</a>
         <button class="hero-btn outline" id="printGuideBtn" type="button">Print Handout</button>
       </div>
       <div class="hero-stats">
@@ -1681,7 +1682,7 @@
           </p>
           <div class="how-box">
             <strong>How It Works in This Stack</strong>
-            Mounts <code>/var/run/docker.sock:ro</code> read-only with analytics disabled (<code>DOZZLE_NO_ANALYTICS=true</code>) for fast, safe troubleshooting without opening SSH or Portainer.
+            Connects to the read-only <code>docker-socket-proxy</code> (<code>POST=0</code>, <code>EXEC=0</code>) with bcrypt login auto-provisioned by <code>setup.py</code> (stays loopback-only until auth is active) and analytics disabled (<code>DOZZLE_NO_ANALYTICS=true</code>).
           </div>
           <div class="meta-row">
             <span class="meta-chip">Port 8888</span>
@@ -1966,10 +1967,10 @@
           </p>
           <div class="how-box">
             <strong>Optional Profile: <code>frigate</code> (+ auto-starts Mosquitto)</strong>
-            Starter config in <code>data/frigate/config/config.yml</code> is pre-wired to <code>mosquitto:1883</code>. Uncomment Intel QuickSync <code>/dev/dri</code> or USB Coral TPU in <code>docker-compose.yml</code> on Linux.
+            Starter config in <code>data/frigate/config/config.yml</code> is pre-wired to <code>mosquitto:1883</code>. Authenticated HTTPS UI runs on <code>:8971</code> (unauthenticated <code>:5000</code> is loopback-only for Home Assistant). Uncomment Intel QuickSync <code>/dev/dri</code> or USB Coral TPU in <code>docker-compose.yml</code> on Linux.
           </div>
           <div class="meta-row">
-            <span class="meta-chip">Ports 5000, 8971, 8554, 8555</span>
+            <span class="meta-chip">HTTPS :8971 &bull; Loopback :5000 &bull; 8554, 8555</span>
             <span class="meta-chip">Profile: frigate</span>
             <span class="meta-chip">Config: ./data/frigate/config</span>
           </div>
@@ -1985,7 +1986,7 @@
             </span>
           </div>
           <div class="link-row">
-            <a class="btn-link" data-url-tpl="http://{HOST_IP}:5000" target="_blank" rel="noopener">Open Direct (:5000)</a>
+            <a class="btn-link" data-url-tpl="https://{HOST_IP}:8971" target="_blank" rel="noopener">Open Direct (:8971)</a>
             <a class="btn-link secondary" data-url-tpl="http://cameras.{DOMAIN}" target="_blank" rel="noopener">cameras.<span class="dyn-domain">home.lan</span></a>
           </div>
         </article>
