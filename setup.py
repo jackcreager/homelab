@@ -38,11 +38,35 @@ from pathlib import Path
 STACK_DIR = Path(__file__).resolve().parent
 ENV_FILE = STACK_DIR / ".env"
 ENV_EXAMPLE = STACK_DIR / ".env.example"
+HA_HOST_COMPOSE_FILE = STACK_DIR / "docker-compose.ha-host.yml"
 RUSTDESK_PUBKEY_FILE = STACK_DIR / "data" / "rustdesk" / "id_ed25519.pub"
 
 DOCKER_SUBNET = "172.30.0.0/24"
 PIHOLE_STATIC_IP = "172.30.0.53"
 RUSTDESK_HBBS_STATIC_IP = "172.30.0.120"
+
+
+def default_ha_network_mode() -> str:
+    """Default to host networking on Linux for full LAN IoT discovery; bridge on macOS/Windows."""
+    return "host" if platform.system() == "Linux" else "bridge"
+
+
+def resolve_ha_network_env(mode: str) -> dict[str, str]:
+    """Return consistent .env keys for Home Assistant host vs. bridge networking."""
+    normalized = "host" if str(mode).strip().lower() == "host" else "bridge"
+    if normalized == "host":
+        return {
+            "HA_NETWORK_MODE": "host",
+            "HA_UPSTREAM_HOST": "host.docker.internal",
+            "COMPOSE_PATH_SEPARATOR": ":",
+            "COMPOSE_FILE": "docker-compose.yml:docker-compose.ha-host.yml",
+        }
+    return {
+        "HA_NETWORK_MODE": "bridge",
+        "HA_UPSTREAM_HOST": "homeassistant",
+        "COMPOSE_PATH_SEPARATOR": ":",
+        "COMPOSE_FILE": "docker-compose.yml",
+    }
 
 OPTIONAL_APPS = [
     {
@@ -52,6 +76,7 @@ OPTIONAL_APPS = [
         "ram": "light",
         "direct_url": "http://{host_ip}:8222",
         "proxy": ("vault", "http", "vaultwarden", 80),
+        "url": "https://github.com/dani-garcia/vaultwarden",
     },
     {
         "profile": "mealie",
@@ -60,6 +85,7 @@ OPTIONAL_APPS = [
         "ram": "light",
         "direct_url": "http://{host_ip}:9925",
         "proxy": ("recipes", "http", "mealie", 9000),
+        "url": "https://mealie.io/",
     },
     {
         "profile": "audiobookshelf",
@@ -68,6 +94,7 @@ OPTIONAL_APPS = [
         "ram": "light",
         "direct_url": "http://{host_ip}:13378",
         "proxy": ("books", "http", "audiobookshelf", 80),
+        "url": "https://www.audiobookshelf.org/",
     },
     {
         "profile": "jellyseerr",
@@ -76,6 +103,7 @@ OPTIONAL_APPS = [
         "ram": "light",
         "direct_url": "http://{host_ip}:5055",
         "proxy": ("requests", "http", "jellyseerr", 5055),
+        "url": "https://github.com/fallenbagel/jellyseerr",
     },
     {
         "profile": "paperless",
@@ -84,6 +112,7 @@ OPTIONAL_APPS = [
         "ram": "medium",
         "direct_url": "http://{host_ip}:8010",
         "proxy": ("docs", "http", "paperless", 8000),
+        "url": "https://docs.paperless-ngx.com/",
     },
     {
         "profile": "zigbee",
@@ -92,6 +121,7 @@ OPTIONAL_APPS = [
         "ram": "light",
         "direct_url": "http://{host_ip}:8081",
         "proxy": ("zigbee", "http", "zigbee2mqtt", 8080),
+        "url": "https://www.zigbee2mqtt.io/",
     },
     {
         "profile": "scrypted",
@@ -100,6 +130,7 @@ OPTIONAL_APPS = [
         "ram": "light",
         "direct_url": "https://{host_ip}:10443",
         "proxy": ("scrypted", "http", "scrypted", 11080),
+        "url": "https://www.scrypted.app/",
     },
     {
         "profile": "immich",
@@ -108,6 +139,7 @@ OPTIONAL_APPS = [
         "ram": "heavy",
         "direct_url": "http://{host_ip}:2283",
         "proxy": ("photos", "http", "immich-server", 2283),
+        "url": "https://immich.app/",
     },
     {
         "profile": "frigate",
@@ -116,6 +148,7 @@ OPTIONAL_APPS = [
         "ram": "heavy",
         "direct_url": "http://{host_ip}:5000",
         "proxy": ("cameras", "http", "frigate", 5000),
+        "url": "https://frigate.video/",
     },
 ]
 
@@ -341,6 +374,13 @@ HOST_IP={values.get("HOST_IP", "127.0.0.1")}
 #           rustdesk, metrics, logs, files, pdf
 # Optional: photos, vault, recipes, docs, zigbee, cameras, scrypted, books, requests
 LOCAL_DOMAIN={values.get("LOCAL_DOMAIN", "home.lan")}
+
+# Home Assistant Networking ("host" on Linux enables mDNS/SSDP/Matter/HomeKit/Sonos/Cast
+# LAN discovery; "bridge" is used on macOS/Windows Docker Desktop).
+HA_NETWORK_MODE={values.get("HA_NETWORK_MODE", "bridge")}
+HA_UPSTREAM_HOST={values.get("HA_UPSTREAM_HOST", "homeassistant")}
+COMPOSE_PATH_SEPARATOR={values.get("COMPOSE_PATH_SEPARATOR", ":")}
+COMPOSE_FILE={values.get("COMPOSE_FILE", "docker-compose.yml")}
 
 # Pi-hole v6 Web Admin password (also pre-wires the live Pi-hole widget in Homepage!)
 PIHOLE_PASSWORD={values.get("PIHOLE_PASSWORD", "changeme-pihole-password")}
@@ -681,6 +721,7 @@ def wire_nginx_proxy_manager(
     password: str,
     domain: str,
     enabled_profiles: list[str] | None = None,
+    ha_upstream_host: str = "homeassistant",
 ) -> bool:
     print(f"\n==> Waiting for Nginx Proxy Manager API ({npm_url}) to come online...")
     ready = False
@@ -736,15 +777,15 @@ def wire_nginx_proxy_manager(
     with urllib.request.urlopen(req, timeout=15) as resp:
         existing_hosts = json.loads(resp.read().decode("utf-8"))
 
-    existing_domains = {
-        d.lower()
-        for host in existing_hosts
-        for d in host.get("domain_names", [])
-    }
+    existing_by_domain: dict[str, dict] = {}
+    for host in existing_hosts:
+        for d in host.get("domain_names", []):
+            existing_by_domain[d.lower()] = host
 
+    ha_fwd_host = (ha_upstream_host or "homeassistant").strip() or "homeassistant"
     routes = [
         (f"home.{domain}", "http", "homepage", 3000),
-        (f"ha.{domain}", "http", "homeassistant", 8123),
+        (f"ha.{domain}", "http", ha_fwd_host, 8123),
         (f"jellyfin.{domain}", "http", "jellyfin", 8096),
         (f"iptv.{domain}", "http", "iptv", 8080),
         (f"pihole.{domain}", "http", "pihole", 80),
@@ -764,8 +805,50 @@ def wire_nginx_proxy_manager(
 
     print(f"==> Wiring reverse proxy hosts for *.{domain} (WebSockets enabled)...")
     for fqdn, scheme, forward_host, forward_port in routes:
-        if fqdn.lower() in existing_domains:
-            print(dim(f"    [skip]  {fqdn} -> {scheme}://{forward_host}:{forward_port} (already exists)"))
+        existing_host = existing_by_domain.get(fqdn.lower())
+        if existing_host is not None:
+            cur_host = str(existing_host.get("forward_host", ""))
+            cur_port = int(existing_host.get("forward_port", 0) or 0)
+            if cur_host == forward_host and cur_port == forward_port:
+                print(dim(f"    [skip]  {fqdn} -> {scheme}://{forward_host}:{forward_port} (already exists)"))
+                continue
+            host_id = existing_host.get("id")
+            if host_id:
+                update_payload = {
+                    "domain_names": existing_host.get("domain_names", [fqdn]),
+                    "forward_scheme": scheme,
+                    "forward_host": forward_host,
+                    "forward_port": forward_port,
+                    "access_list_id": existing_host.get("access_list_id", 0),
+                    "certificate_id": existing_host.get("certificate_id", 0),
+                    "caching_enabled": bool(existing_host.get("caching_enabled", False)),
+                    "block_exploits": bool(existing_host.get("block_exploits", True)),
+                    "allow_websocket_upgrade": bool(existing_host.get("allow_websocket_upgrade", True)),
+                    "http2_support": bool(existing_host.get("http2_support", False)),
+                    "ssl_forced": bool(existing_host.get("ssl_forced", False)),
+                    "hsts_enabled": bool(existing_host.get("hsts_enabled", False)),
+                    "hsts_subdomains": bool(existing_host.get("hsts_subdomains", False)),
+                    "advanced_config": existing_host.get("advanced_config", ""),
+                    "locations": existing_host.get("locations", []),
+                    "meta": existing_host.get("meta", {"letsencrypt_agree": False, "dns_challenge": False}),
+                    "enabled": bool(existing_host.get("enabled", True)),
+                }
+                put = urllib.request.Request(
+                    f"{npm_url}/api/nginx/proxy-hosts/{host_id}",
+                    data=json.dumps(update_payload).encode("utf-8"),
+                    headers=headers,
+                    method="PUT",
+                )
+                try:
+                    with urllib.request.urlopen(put, timeout=15) as resp:
+                        resp.read()
+                    print(
+                        green(
+                            f"    [updated] {fqdn}: {cur_host}:{cur_port} -> {scheme}://{forward_host}:{forward_port}"
+                        )
+                    )
+                except urllib.error.HTTPError as exc:
+                    print(red(f"    [error] update {fqdn}: HTTP {exc.code} - {exc.read().decode('utf-8', 'ignore')}"))
             continue
         payload = {
             "domain_names": [fqdn],
@@ -945,11 +1028,23 @@ def print_connection_summary(env: dict[str, str]) -> None:
         print(bold("\nOptional Add-On Apps:"))
         print("  None enabled yet (0 MB RAM used). Enable anytime with: python3 setup.py --apps")
 
+    ha_mode = env.get("HA_NETWORK_MODE", "bridge")
+    ha_upstream = env.get("HA_UPSTREAM_HOST", "host.docker.internal" if ha_mode == "host" else "homeassistant")
+    print(bold("\nHome Assistant Networking:"))
+    if ha_mode == "host":
+        print(f"  Mode                : {green('Host Networking (network_mode: host)')} — full LAN mDNS/SSDP/Matter/HomeKit discovery")
+        print(f"  Companion Services  : Connect HA to MQTT/Frigate/Jellyfin via 127.0.0.1:<port> (e.g., 127.0.0.1:1883)")
+    else:
+        print(f"  Mode                : {yellow('Docker Bridge (smarthome)')} — add LAN devices by IP, or use Host mode on Linux")
+
     print(bold("\nFinal 2-Minute In-App Setup:"))
     print("  1. Jellyfin -> Live TV -> HDHomeRun: http://iptv:8080 | XMLTV: http://iptv:8080/epg.xml")
     print("  2. Beszel (:8090) -> Add System -> Host/IP: /beszel_socket/beszel.sock")
     print("     (paste generated KEY & TOKEN into .env and run `docker compose up -d`)")
-    print("  3. Uptime Kuma (:3001) -> Add HTTP monitors + TCP monitors for rustdesk-hbbs:21116 & rustdesk-hbbr:21117")
+    print(
+        f"  3. Uptime Kuma (:3001) -> Add HTTP monitors (Home Assistant: http://{ha_upstream}:8123) "
+        "+ TCP monitors for rustdesk-hbbs:21116 & rustdesk-hbbr:21117"
+    )
     print(f"  4. User Guide (LAN & Tailscale) -> http://{host_ip}:8123/local/user-guide.html (or http://ha.{domain}/local/user-guide.html)")
     print(f"     Local offline copy           -> {STACK_DIR / 'user-guide.html'}")
     print("")
@@ -968,7 +1063,8 @@ def run_wizard(configure_only: bool = False) -> int:
 
     # Load existing .env if present, falling back to .env.example
     existing = parse_env_file(ENV_EXAMPLE)
-    existing.update(parse_env_file(ENV_FILE))
+    existing_env_only = parse_env_file(ENV_FILE)
+    existing.update(existing_env_only)
 
     # -------------------------------------------------------------------------
     # Step 1: Preflight checks
@@ -1048,6 +1144,23 @@ def run_wizard(configure_only: bool = False) -> int:
         if prompt_yes_no(f"Create missing media directory '{resolved_media}' now?", default=True):
             resolved_media.mkdir(parents=True, exist_ok=True)
             print(green(f"  Created {resolved_media}"))
+
+    current_ha_mode = existing_env_only.get("HA_NETWORK_MODE") or default_ha_network_mode()
+    ha_host_default = current_ha_mode.lower() == "host"
+    ha_net_hint = (
+        "Recommended on Linux: lets Home Assistant auto-discover LAN smart devices "
+        "(mDNS, SSDP/UPnP, Matter, HomeKit, Sonos, Cast, Hue, Shelly, ESPHome). "
+        "Nginx Proxy Manager & Homepage are auto-wired via host.docker.internal:8123."
+        if os_name == "Linux"
+        else "Bridge mode is recommended on macOS/Windows Docker Desktop (Docker runs in a NAT VM, "
+        "so host mode cannot see physical LAN multicast). Enable this when deploying on Linux."
+    )
+    want_ha_host = prompt_yes_no(
+        "Enable Home Assistant Host Networking (network_mode: host) for LAN device discovery?",
+        default=ha_host_default,
+        hint=ha_net_hint,
+    )
+    ha_net_env = resolve_ha_network_env("host" if want_ha_host else "bridge")
 
     # -------------------------------------------------------------------------
     # Step 3: Service Credentials
@@ -1162,6 +1275,7 @@ def run_wizard(configure_only: bool = False) -> int:
             "TZ": tz,
             "HOST_IP": host_ip,
             "LOCAL_DOMAIN": local_domain,
+            **ha_net_env,
             "PIHOLE_PASSWORD": pihole_pw,
             "PIHOLE_UPSTREAM_DNS": existing.get("PIHOLE_UPSTREAM_DNS", "1.1.1.1;9.9.9.9"),
             "PIHOLE_DNSSEC": existing.get("PIHOLE_DNSSEC", "true"),
@@ -1184,6 +1298,7 @@ def run_wizard(configure_only: bool = False) -> int:
     print(f"  Timezone            : {new_values['TZ']}")
     print(f"  Host IP             : {new_values['HOST_IP']}")
     print(f"  Local Domain        : *.{new_values['LOCAL_DOMAIN']}")
+    print(f"  Home Assistant Net  : {new_values['HA_NETWORK_MODE']} (NPM upstream: {new_values['HA_UPSTREAM_HOST']}:8123)")
     print(f"  Media Path          : {new_values['MEDIA_PATH']}")
     print(f"  Pi-hole Password    : {mask_secret(new_values['PIHOLE_PASSWORD'])}")
     print(f"  NPM Login           : {new_values['NPM_EMAIL']} / {mask_secret(new_values['NPM_PASSWORD'])}")
@@ -1234,6 +1349,7 @@ def run_wizard(configure_only: bool = False) -> int:
         password=new_values["NPM_PASSWORD"],
         domain=new_values["LOCAL_DOMAIN"],
         enabled_profiles=chosen_profiles,
+        ha_upstream_host=new_values["HA_UPSTREAM_HOST"],
     )
     print_connection_summary(new_values)
     return 0
@@ -1257,7 +1373,11 @@ def run_backup() -> int:
                 return None
         return tarinfo
 
-    items = [p for p in (ENV_FILE, STACK_DIR / "docker-compose.yml", STACK_DIR / "data") if p.exists()]
+    items = [
+        p
+        for p in (ENV_FILE, STACK_DIR / "docker-compose.yml", HA_HOST_COMPOSE_FILE, STACK_DIR / "data")
+        if p.exists()
+    ]
     print(f"==> Creating backup archive: {archive_path}")
     with tarfile.open(archive_path, "w:gz") as tar:
         for item in items:
@@ -1304,6 +1424,7 @@ def run_apps_manager() -> int:
                 password=env.get("NPM_PASSWORD", "changeme"),
                 domain=env.get("LOCAL_DOMAIN", "home.lan"),
                 enabled_profiles=chosen_profiles,
+                ha_upstream_host=env.get("HA_UPSTREAM_HOST", "homeassistant"),
             )
             print_connection_summary(env)
     else:
@@ -1321,6 +1442,7 @@ def run_connect_only() -> int:
         password=env.get("NPM_PASSWORD", "changeme"),
         domain=env.get("LOCAL_DOMAIN", "home.lan"),
         enabled_profiles=enabled_profiles,
+        ha_upstream_host=env.get("HA_UPSTREAM_HOST", "homeassistant"),
     )
     print_connection_summary(env)
     return 0 if ok else 1

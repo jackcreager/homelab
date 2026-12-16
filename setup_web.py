@@ -51,7 +51,9 @@ def strip_ansi(text: str) -> str:
 
 def build_state() -> dict:
     env = setup.parse_env_file(setup.ENV_EXAMPLE)
-    env.update(setup.parse_env_file(setup.ENV_FILE))
+    env_only = setup.parse_env_file(setup.ENV_FILE)
+    env.update(env_only)
+    ha_mode = env_only.get("HA_NETWORK_MODE") or setup.default_ha_network_mode()
 
     detected_ip = setup.detect_lan_ip()
     detected_cidr = setup.derive_lan_cidr(detected_ip) if detected_ip else None
@@ -77,6 +79,7 @@ def build_state() -> dict:
                 "enabled": app["profile"] in enabled_profiles,
                 "subdomain": app["proxy"][0],
                 "direct_tpl": app["direct_url"],
+                "url": app.get("url", ""),
             }
         )
 
@@ -99,6 +102,8 @@ def build_state() -> dict:
             "TZ": env.get("TZ") or detected_tz,
             "HOST_IP": env.get("HOST_IP") or detected_ip or "127.0.0.1",
             "LOCAL_DOMAIN": env.get("LOCAL_DOMAIN") or "home.lan",
+            "HA_NETWORK_MODE": ha_mode,
+            "HA_HOST_NETWORK": ha_mode.lower() == "host",
             "MEDIA_PATH": env.get("MEDIA_PATH") or "./media",
             "PIHOLE_PASSWORD": env.get("PIHOLE_PASSWORD") or "changeme-pihole-password",
             "PIHOLE_UPSTREAM_DNS": env.get("PIHOLE_UPSTREAM_DNS") or "1.1.1.1;9.9.9.9",
@@ -144,6 +149,8 @@ def validate_and_save_payload(payload: dict) -> tuple[bool, list[str], dict[str,
     ts_exit_node = bool(payload.get("TS_EXIT_NODE", False))
     rd_relay = str(payload.get("RUSTDESK_RELAY_HOST", "")).strip()
     create_media = bool(payload.get("CREATE_MEDIA_DIR", True))
+    ha_host_network = bool(payload.get("HA_HOST_NETWORK", setup.default_ha_network_mode() == "host"))
+    ha_net_env = setup.resolve_ha_network_env("host" if ha_host_network else "bridge")
 
     raw_profiles = payload.get("PROFILES", [])
     if isinstance(raw_profiles, str):
@@ -186,6 +193,7 @@ def validate_and_save_payload(payload: dict) -> tuple[bool, list[str], dict[str,
             "TZ": tz,
             "HOST_IP": host_ip,
             "LOCAL_DOMAIN": local_domain,
+            **ha_net_env,
             "MEDIA_PATH": media_path,
             "PIHOLE_PASSWORD": pihole_pw,
             "PIHOLE_UPSTREAM_DNS": pihole_upstreams,
@@ -497,6 +505,14 @@ WEB_HTML = r"""<!DOCTYPE html>
           <input id="f_MEDIA_PATH" type="text" placeholder="./media" />
           <label class="check-row"><input id="f_CREATE_MEDIA_DIR" type="checkbox" checked /> Create folder automatically if missing</label>
         </div>
+        <div class="field" style="grid-column: 1 / -1;">
+          <label>Home Assistant LAN Device Discovery</label>
+          <label class="check-row">
+            <input id="f_HA_HOST_NETWORK" type="checkbox" />
+            <span>Enable <code>network_mode: host</code> via <code>docker-compose.ha-host.yml</code> (auto-wires Nginx Proxy Manager via <code>host.docker.internal:8123</code>)</span>
+          </label>
+          <small id="haNetHint">Lets Home Assistant auto-discover LAN smart devices (mDNS, SSDP/UPnP, Matter, HomeKit, Sonos, Cast, Shelly, Hue, ESPHome). Recommended ON for Linux; keep OFF on macOS/Windows Docker Desktop.</small>
+        </div>
       </div>
     </section>
 
@@ -692,7 +708,7 @@ WEB_HTML = r"""<!DOCTYPE html>
             <span class="opt-pill">${isOn ? "Auto-Start ON" : "OFF (0 MB)"}</span>
           </div>
           <div class="opt-desc">${app.desc}</div>
-          <div class="ram-tag ${app.ram === "heavy" ? "heavy" : ""}">Profile: <code>${app.profile}</code> &bull; Proxy: <code>${app.subdomain}.${document.getElementById("f_LOCAL_DOMAIN").value || "home.lan"}</code></div>
+          <div class="ram-tag ${app.ram === "heavy" ? "heavy" : ""}">Profile: <code>${app.profile}</code> &bull; Proxy: <code>${app.subdomain}.${document.getElementById("f_LOCAL_DOMAIN").value || "home.lan"}</code>${app.url ? ` &bull; <a href="${app.url}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="color:var(--accent);text-decoration:none;font-weight:600;">About ${app.name} &#8599;</a>` : ""}</div>
         `;
         card.addEventListener("click", () => {
           if (selectedProfiles.has(app.profile)) selectedProfiles.delete(app.profile);
@@ -732,6 +748,14 @@ WEB_HTML = r"""<!DOCTYPE html>
         const btn = document.getElementById("useLanBtn");
         btn.style.display = "inline-flex";
         btn.textContent = s.detected_ip;
+      }
+      const haHint = document.getElementById("haNetHint");
+      if (haHint) {
+        if (s.os === "Linux") {
+          haHint.innerHTML = "<strong style='color:var(--green)'>Linux detected (Recommended ON):</strong> Attaches Home Assistant directly to your LAN interface for mDNS/SSDP/Matter/HomeKit/Sonos/Cast discovery while keeping <code>ha.&lt;domain&gt;</code> working via <code>host.docker.internal:8123</code>.";
+        } else {
+          haHint.innerHTML = "<strong style='color:var(--amber)'>" + s.os + " Docker Desktop detected (Recommended OFF):</strong> Docker Desktop runs containers inside a NAT Linux VM, so host mode cannot receive physical LAN multicast. Keep bridge mode for local testing and enable host mode when deploying on Linux.";
+        }
       }
     }
 
@@ -791,6 +815,7 @@ WEB_HTML = r"""<!DOCTYPE html>
         TZ: document.getElementById("f_TZ").value,
         HOST_IP: document.getElementById("f_HOST_IP").value,
         LOCAL_DOMAIN: document.getElementById("f_LOCAL_DOMAIN").value,
+        HA_HOST_NETWORK: document.getElementById("f_HA_HOST_NETWORK").checked,
         MEDIA_PATH: document.getElementById("f_MEDIA_PATH").value,
         CREATE_MEDIA_DIR: document.getElementById("f_CREATE_MEDIA_DIR").checked,
         PIHOLE_PASSWORD: document.getElementById("f_PIHOLE_PASSWORD").value,
@@ -816,6 +841,7 @@ WEB_HTML = r"""<!DOCTYPE html>
       });
       document.getElementById("f_PIHOLE_DNSSEC").checked = String(e.PIHOLE_DNSSEC).toLowerCase() !== "false";
       document.getElementById("f_TS_EXIT_NODE").checked = !!e.TS_EXIT_NODE;
+      document.getElementById("f_HA_HOST_NETWORK").checked = !!e.HA_HOST_NETWORK;
 
       selectedProfiles.clear();
       state.optional_apps.forEach((a) => { if (a.enabled) selectedProfiles.add(a.profile); });
@@ -1083,6 +1109,7 @@ def make_handler(csrf_token: str, server_ref: list[ThreadingHTTPServer]):
                         password=values["NPM_PASSWORD"],
                         domain=values["LOCAL_DOMAIN"],
                         enabled_profiles=enabled,
+                        ha_upstream_host=values.get("HA_UPSTREAM_HOST", "homeassistant"),
                     )
                 self._send_json(
                     HTTPStatus.OK,
@@ -1102,6 +1129,7 @@ def make_handler(csrf_token: str, server_ref: list[ThreadingHTTPServer]):
                         password=env.get("NPM_PASSWORD", "changeme"),
                         domain=env.get("LOCAL_DOMAIN", "home.lan"),
                         enabled_profiles=enabled,
+                        ha_upstream_host=env.get("HA_UPSTREAM_HOST", "homeassistant"),
                     )
                 self._send_json(HTTPStatus.OK, {"ok": ok, "log": strip_ansi(buf.getvalue())})
                 return

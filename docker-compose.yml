@@ -121,6 +121,8 @@ services:
     volumes:
       - ./data/nginx-proxy-manager/data:/data
       - ./data/nginx-proxy-manager/letsencrypt:/etc/letsencrypt
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # Reach host-mode services (e.g., Home Assistant on Linux)
     networks:
       smarthome:
         ipv4_address: 172.30.0.100
@@ -155,6 +157,8 @@ services:
     volumes:
       - ./data/uptime-kuma:/app/data
       - /var/run/docker.sock:/var/run/docker.sock:ro # Enables Docker container health monitors
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # Reach host-mode Home Assistant on Linux
     networks:
       - smarthome
     labels:
@@ -239,6 +243,8 @@ services:
     volumes:
       - ./data/homepage:/app/config
       - /var/run/docker.sock:/var/run/docker.sock:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # Reach host-mode Home Assistant widget on Linux
     networks:
       - smarthome
 
@@ -258,14 +264,15 @@ services:
       timeout: 5s
       retries: 5
       start_period: 60s
-    # Bridge networking works identically on Docker Desktop (macOS/Windows) and Linux,
-    # and connects cleanly with Nginx Proxy Manager (homeassistant:8123) & Uptime Kuma.
+    # Bridge networking is the portable base so `docker compose up -d` works out
+    # of the box on macOS/Windows Docker Desktop and Linux.
     #
-    # LINUX SMART HOME BOX TIP:
-    # For local LAN mDNS/UPnP/Matter/HomeKit discovery on Linux:
-    #   1. Uncomment `network_mode: host` below
-    #   2. Comment out `ports:` and `networks:` below
-    # network_mode: host
+    # LINUX LAN DEVICE DISCOVERY (mDNS, SSDP/UPnP, Matter, HomeKit, Sonos, Cast,
+    # Shelly, ESPHome, Hue):
+    #   Docker bridge NAT blocks broadcast/multicast discovery. On Linux, `setup.py`
+    #   and `setup_web.py` automatically enable `docker-compose.ha-host.yml` (via
+    #   COMPOSE_FILE in .env) so Home Assistant runs with `network_mode: host` while
+    #   Nginx Proxy Manager & Homepage reach it via `host.docker.internal:8123`.
     ports:
       - "8123:8123"
     environment:
@@ -288,7 +295,7 @@ services:
       - homepage.showStats=true
       # Optional live HA widget (uncomment after creating a Long-Lived Access Token in HA Profile):
       # - homepage.widget.type=homeassistant
-      # - homepage.widget.url=http://homeassistant:8123
+      # - homepage.widget.url=http://${HA_UPSTREAM_HOST:-homeassistant}:8123
       # - homepage.widget.key=${HA_LONG_LIVED_TOKEN}
 
   # ---------------------------------------------------------------------------

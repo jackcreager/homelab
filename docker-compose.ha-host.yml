@@ -1,0 +1,32 @@
+# =============================================================================
+# Home Assistant Host Networking Override (Linux LAN Device Discovery)
+# =============================================================================
+# Switches Home Assistant to `network_mode: host` so it attaches directly to
+# your Linux host's physical network interface and can auto-discover LAN smart
+# home devices over multicast / broadcast protocols:
+#   - mDNS / Zeroconf (ESPHome, HomeKit, Matter, Apple TV, Shelly, WLED, Hue)
+#   - SSDP / UPnP (Sonos, Roku, DLNA, smart TVs, routers)
+#   - Google Cast / Chromecast & IPv6 link-local (Matter / Thread)
+#
+# Automatically enabled on Linux by `setup.py` / `setup_web.py` via `.env`:
+#   COMPOSE_PATH_SEPARATOR=:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.ha-host.yml
+#   HA_NETWORK_MODE=host
+#   HA_UPSTREAM_HOST=host.docker.internal
+#
+# Manual usage (Linux only — Docker Desktop on macOS/Windows uses bridge mode):
+#   docker compose -f docker-compose.yml -f docker-compose.ha-host.yml up -d
+#
+# Requires Docker Compose v2.24+ (for `!reset`). Official Docker Engine /
+# `bootstrap.sh` installs Compose v2.30+.
+# =============================================================================
+
+services:
+  homeassistant:
+    network_mode: host
+    ports: !reset []
+    networks: !reset {}
+    # Optional on Linux: uncomment to enable host Bluetooth (BlueZ) & local time
+    # volumes:
+    #   - /run/dbus:/run/dbus:ro
+    #   - /etc/localtime:/etc/localtime:ro

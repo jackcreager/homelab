@@ -9,7 +9,7 @@
 [![Platforms](https://img.shields.io/badge/Platforms-Linux%20%7C%20macOS%20%7C%20Windows-informational)](#prerequisites)
 [![Containers](https://img.shields.io/badge/Stack-17%20Core%20%2B%209%20Add--Ons-2ea44f)](#whats-included)
 
-[Features](#highlights) · [Architecture](#architecture) · [What's Included](#whats-included) · [Quick Start](#quick-start) · [Remote Access](#remote-access) · [Post-Install](#first-time-app-setup) · [Linux Notes](#linux-host-tuning)
+[Features](#highlights) · [Architecture](#architecture) · [What's Included](#whats-included) · [Quick Start](#quick-start) · [HA LAN Discovery](#home-assistant-lan-device-discovery) · [Remote Access](#remote-access) · [Post-Install](#first-time-app-setup)
 
 </div>
 
@@ -26,7 +26,7 @@ Every service, config file, reverse-proxy rule, local DNS record (`*.home.lan`),
 
 - **Guided Browser & Terminal Setup** — Zero-dependency Python 3 wizard (`setup.py --web` or `setup.py`) auto-detects your timezone, LAN IP, and subnet, estimates RAM usage as you toggle add-ons, generates `.env`, starts containers, rotates Nginx Proxy Manager's default credentials, and auto-registers all WebSocket reverse-proxy hosts.
 - **1-Command Fresh Linux Bootstrap** — [`bootstrap.sh`](./bootstrap.sh) turns a fresh Ubuntu/Debian mini-PC into a running homelab over SSH: installs Docker Engine + Compose v2, frees Port 53 from `systemd-resolved`, enables IP forwarding for Tailscale, clones the repo, and launches the Web Setup Wizard.
-- **Pre-Wired Networking & Local DNS** — Pinned Docker bridge network (`smarthome`, `172.30.0.0/24`) with static IPs for core infrastructure, Pi-hole v6 local DNS + DNSSEC for all 22 `*.home.lan` hostnames, and Home Assistant pre-configured to trust Nginx Proxy Manager and Tailscale with zero `400 Bad Request` errors.
+- **Pre-Wired Networking & Local DNS** — Pinned Docker bridge network (`smarthome`, `172.30.0.0/24`) with static IPs for core infrastructure, Pi-hole v6 local DNS + DNSSEC for all 22 `*.home.lan` hostnames, automatic Linux **host networking** (`docker-compose.ha-host.yml`) for Home Assistant LAN IoT discovery, and pre-configured `trusted_proxies` so `ha.home.lan` works with zero `400 Bad Request` errors.
 - **Zero Port Forwarding Remote Access** — Tailscale kernel-mode subnet router (plus optional exit node) and a private encrypted RustDesk ID/relay server (`-k _`) give you full LAN, `*.home.lan`, Pi-hole, and remote desktop access from anywhere without opening router ports.
 - **Modular 8 GB RAM Friendly Design** — 17 lightweight core containers idle around **~1.8–2.5 GB RAM**, hardened with log rotation (`10 MB × 3`), healthchecks, Stirling-PDF memory limits, and 14-day Home Assistant recorder retention. Enable any of the **9 optional add-on stacks** on demand with `python3 setup.py --apps` (**0 MB RAM** while disabled).
 - **Live Dashboard Out of the Box** — Homepage auto-discovers active core and optional apps via Docker labels with live CPU/RAM/status badges and pre-wired Pi-hole v6 + Nginx Proxy Manager widgets.
@@ -47,12 +47,13 @@ flowchart LR
 
     subgraph Net["Docker Network: smarthome (172.30.0.0/24)"]
         NPM --> Home["Homepage Dashboard"]
-        NPM --> HA["Home Assistant"]
         NPM --> Media["Jellyfin + Rebel IPTV"]
         NPM --> Tools["FileBrowser + Stirling-PDF"]
         NPM --> Ops["Portainer · Uptime Kuma · Beszel · Dozzle · Diun"]
         NPM -.-> Optional["Optional Profiles (Immich, Vaultwarden, Frigate, ...)"]
     end
+
+    NPM -->|"host.docker.internal:8123 (Linux host mode)"| HA["Home Assistant (Host Network on Linux · Full LAN mDNS/SSDP/Matter)"]
 ```
 
 ---
@@ -66,7 +67,7 @@ flowchart LR
 | **Dashboard** | [Homepage](https://gethomepage.dev) | `http://<HOST_IP>:3000` | `http://home.home.lan` | Unified dashboard with live widgets & Docker auto-discovery |
 | **Smart Home** | [Home Assistant](https://www.home-assistant.io) | `http://<HOST_IP>:8123` | `http://ha.home.lan` | Smart home automation hub (pre-trusted for NPM & Tailscale) |
 | **Media** | [Jellyfin](https://jellyfin.org) | `http://<HOST_IP>:8096` | `http://jellyfin.home.lan` | Self-hosted media server with optional Intel QuickSync |
-| **Media** | [Rebel IPTV](https://github.com/rebeliptv) | `http://<HOST_IP>:8080` | `http://iptv.home.lan` | Live TV tuner / EPG bridge for Jellyfin |
+| **Media** | [Rebel IPTV](https://rebeliptv.com) | `http://<HOST_IP>:8080` | `http://iptv.home.lan` | Live TV tuner / EPG bridge for Jellyfin |
 | **Tools & Files** | [FileBrowser](https://filebrowser.org) | `http://<HOST_IP>:8085` | `http://files.home.lan` | Web file manager for media and shared folders |
 | **Tools & Files** | [Stirling-PDF](https://www.stirlingpdf.com) | `http://<HOST_IP>:8086` | `http://pdf.home.lan` | Local PDF Swiss Army knife (merge, split, OCR, convert) |
 | **Networking** | [Pi-hole v6](https://pi-hole.net) | `http://<HOST_IP>:8053/admin` (`53`) | `http://pihole.home.lan/admin` | Network-wide ad blocker & `*.home.lan` local DNS (`172.30.0.53`) |
@@ -85,15 +86,15 @@ All 9 add-on stacks are pre-wired in [`docker-compose.yml`](./docker-compose.yml
 
 | Profile | Application | Direct URL / Ports | Local Domain | Approx. RAM |
 | :--- | :--- | :--- | :--- | :--- |
-| `vaultwarden` | **Vaultwarden** *(Bitwarden-compatible passwords)* | `http://<HOST_IP>:8222` *(HTTPS required for login)* | `http://vault.home.lan` | ~30 MB |
-| `audiobookshelf` | **Audiobookshelf** *(Audiobooks & podcasts)* | `http://<HOST_IP>:13378` | `http://books.home.lan` | ~80 MB |
-| `zigbee` | **Mosquitto + Zigbee2MQTT** *(Zigbee smart devices)* | `http://<HOST_IP>:8081` (`1883` MQTT) | `http://zigbee.home.lan` | ~90 MB |
-| `mealie` | **Mealie** *(Self-hosted recipe manager)* | `http://<HOST_IP>:9925` | `http://recipes.home.lan` | ~120 MB |
-| `jellyseerr` | **Jellyseerr** *(Family media request portal)* | `http://<HOST_IP>:5055` | `http://requests.home.lan` | ~120 MB |
-| `scrypted` | **Scrypted** *(HomeKit Secure Video / cameras)* | `https://<HOST_IP>:10443` (`11080` HTTP) | `http://scrypted.home.lan` | ~150 MB |
-| `paperless` | **Paperless-ngx** *(OCR document archive)* | `http://<HOST_IP>:8010` | `http://docs.home.lan` | ~400 MB |
-| `frigate` | **Frigate NVR** *(Local AI camera NVR + Mosquitto)* | `http://<HOST_IP>:5000` (`8971`, `8554`, `8555`) | `http://cameras.home.lan` | ~0.5–1.5 GB |
-| `immich` | **Immich** *(Self-hosted Google Photos, 4 containers)* | `http://<HOST_IP>:2283` | `http://photos.home.lan` | ~1.5–2 GB |
+| `vaultwarden` | [**Vaultwarden**](https://github.com/dani-garcia/vaultwarden) *(Bitwarden-compatible passwords)* | `http://<HOST_IP>:8222` *(HTTPS required for login)* | `http://vault.home.lan` | ~30 MB |
+| `audiobookshelf` | [**Audiobookshelf**](https://www.audiobookshelf.org) *(Audiobooks & podcasts)* | `http://<HOST_IP>:13378` | `http://books.home.lan` | ~80 MB |
+| `zigbee` | [**Mosquitto**](https://mosquitto.org) + [**Zigbee2MQTT**](https://www.zigbee2mqtt.io) *(Zigbee smart devices)* | `http://<HOST_IP>:8081` (`1883` MQTT) | `http://zigbee.home.lan` | ~90 MB |
+| `mealie` | [**Mealie**](https://mealie.io) *(Self-hosted recipe manager)* | `http://<HOST_IP>:9925` | `http://recipes.home.lan` | ~120 MB |
+| `jellyseerr` | [**Jellyseerr**](https://github.com/fallenbagel/jellyseerr) *(Family media request portal)* | `http://<HOST_IP>:5055` | `http://requests.home.lan` | ~120 MB |
+| `scrypted` | [**Scrypted**](https://www.scrypted.app) *(HomeKit Secure Video / cameras)* | `https://<HOST_IP>:10443` (`11080` HTTP) | `http://scrypted.home.lan` | ~150 MB |
+| `paperless` | [**Paperless-ngx**](https://docs.paperless-ngx.com) *(OCR document archive)* | `http://<HOST_IP>:8010` | `http://docs.home.lan` | ~400 MB |
+| `frigate` | [**Frigate NVR**](https://frigate.video) *(Local AI camera NVR + Mosquitto)* | `http://<HOST_IP>:5000` (`8971`, `8554`, `8555`) | `http://cameras.home.lan` | ~0.5–1.5 GB |
+| `immich` | [**Immich**](https://immich.app) *(Self-hosted Google Photos, 4 containers)* | `http://<HOST_IP>:2283` | `http://photos.home.lan` | ~1.5–2 GB |
 
 ---
 
@@ -172,6 +173,22 @@ Once complete, open your dashboard at **`http://<HOST_IP>:3000`** (or `http://ho
 
 ---
 
+## Home Assistant LAN Device Discovery
+
+A common pitfall with running Home Assistant in Docker is **isolated bridge networking**: Docker's NAT bridge blocks Layer-2 broadcast and multicast traffic (**mDNS / Zeroconf**, **SSDP / UPnP**, **Matter / Thread**, **HomeKit**, **Sonos**, **Google Cast**, **Philips Hue**, **Shelly**, **ESPHome**, **WLED**), leaving Home Assistant unable to see devices on your home LAN.
+
+This stack handles it automatically without breaking reverse-proxy routing or causing `git pull` conflicts:
+
+- **Linux (Ubuntu / Debian mini-PC or NUC — Automatic):** `setup.py` and `setup_web.py` default **Home Assistant Host Networking** to **ON**, writing `COMPOSE_FILE=docker-compose.yml:docker-compose.ha-host.yml` into `.env`. Home Assistant attaches directly to your host NIC (`network_mode: host`) so LAN auto-discovery works out of the box, while Nginx Proxy Manager, Homepage, and Uptime Kuma reach it seamlessly via `host.docker.internal:8123` (`extra_hosts: host-gateway`) and pre-trusted `172.16.0.0/12` proxy subnets in [`data/homeassistant/configuration.yaml`](./data/homeassistant/configuration.yaml).
+- **Connecting Companion Apps in Host Mode:** Because Home Assistant runs on the host network while add-ons stay on the `smarthome` bridge, point Home Assistant integrations at `127.0.0.1:<PORT>` (e.g., Mosquitto MQTT at `127.0.0.1:1883`, Frigate at `127.0.0.1:5000`, Jellyfin at `127.0.0.1:8096`).
+- **Linux Firewall (`ufw`) Note:** If you enable `ufw` on Ubuntu, allow the Docker bridge to reach Home Assistant on port `8123` so `ha.home.lan` continues proxying cleanly:
+  ```bash
+  sudo ufw allow in from 172.30.0.0/24 to any port 8123 proto tcp
+  ```
+- **macOS & Windows (Docker Desktop):** Docker Desktop runs containers inside a virtualized Linux VM behind NAT, so `network_mode: host` does not expose your Mac/PC's physical LAN interface for multicast discovery. The setup wizard automatically keeps `bridge` mode on macOS/Windows (you can still add LAN devices manually by IP while testing, then deploy on Linux for full auto-discovery).
+
+---
+
 ## Remote Access
 
 ### Tailscale Subnet Router & Pi-hole Split DNS
@@ -216,7 +233,7 @@ A few services generate private credentials only after you create your personal 
 
 **HTTP(s) Monitors (internal Docker hostnames):**
 - `http://homepage:3000`
-- `http://homeassistant:8123`
+- `http://host.docker.internal:8123` *(Linux host mode; use `http://homeassistant:8123` in bridge mode)*
 - `http://jellyfin:8096/health`
 - `http://iptv:8080`
 - `http://filebrowser:80`
@@ -238,8 +255,8 @@ A few services generate private credentials only after you create your personal 
 ## Linux Host Tuning
 
 - **Port 53 / `systemd-resolved` (Ubuntu & Debian):** Automatically handled by [`bootstrap.sh`](./bootstrap.sh) via `/etc/systemd/resolved.conf.d/99-homelab-pihole.conf` so Pi-hole can bind `:53` while keeping host DNS intact.
+- **Home Assistant LAN Auto-Discovery & Bluetooth:** Host networking (`network_mode: host`) is enabled automatically on Linux via [`docker-compose.ha-host.yml`](./docker-compose.ha-host.yml). For local Bluetooth (BlueZ) devices, uncomment `/run/dbus:/run/dbus:ro` inside `docker-compose.ha-host.yml`.
 - **Intel QuickSync Hardware Transcoding:** Uncomment `devices: - /dev/dri:/dev/dri` under `jellyfin` in [`docker-compose.yml`](./docker-compose.yml).
-- **Home Assistant LAN Auto-Discovery (Matter / HomeKit / mDNS):** Uncomment `network_mode: host` (and comment out `ports:` and `networks:`) under `homeassistant` in `docker-compose.yml`.
 - **Optional Host Networking for Tailscale & RustDesk:** Uncomment `network_mode: host` under `tailscale` (with IP forwarding enabled via `/etc/sysctl.d/99-tailscale.conf`) or `rustdesk-hbbs` / `rustdesk-hbbr` for direct LAN IP binding and optimal NAT hole-punching.
 
 ---
@@ -248,15 +265,16 @@ A few services generate private credentials only after you create your personal 
 
 ```text
 homelab/
-├── docker-compose.yml     # 17 core services + 9 opt-in profiles, healthchecks & log rotation
-├── setup.py               # Guided terminal wizard, NPM auto-wiring, app toggles & backups
-├── setup_web.py           # Local-only browser Web Setup Wizard (zero external dependencies)
-├── bootstrap.sh           # 1-command Ubuntu/Debian fresh host installer
-├── start.sh / start.ps1   # Convenience launchers (delegate to setup.py)
-├── user-guide.html        # Offline interactive household guide & printable cheat sheet
-├── .env.example           # Environment template (copied to gitignored .env during setup)
-├── data/                  # Pre-seeded configs (Home Assistant, Homepage, Mosquitto, Frigate, Z2M)
-└── media/                 # Default local mount point for Movies & TV (customizable via MEDIA_PATH)
+├── docker-compose.yml          # 17 core services + 9 opt-in profiles, healthchecks & log rotation
+├── docker-compose.ha-host.yml  # Linux override: Home Assistant host networking for LAN discovery
+├── setup.py                    # Guided terminal wizard, NPM auto-wiring, app toggles & backups
+├── setup_web.py                # Local-only browser Web Setup Wizard (zero external dependencies)
+├── bootstrap.sh                # 1-command Ubuntu/Debian fresh host installer
+├── start.sh / start.ps1        # Convenience launchers (delegate to setup.py)
+├── user-guide.html             # Offline interactive household guide & printable cheat sheet
+├── .env.example                # Environment template (copied to gitignored .env during setup)
+├── data/                       # Pre-seeded configs (Home Assistant, Homepage, Mosquitto, Frigate, Z2M)
+└── media/                      # Default local mount point for Movies & TV (customizable via MEDIA_PATH)
 ```
 
 ---

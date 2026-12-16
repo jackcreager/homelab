@@ -12,6 +12,7 @@ http:
   use_x_forwarded_for: true
   trusted_proxies:
     - 172.30.0.0/24   # Docker "smarthome" bridge (Nginx Proxy Manager)
+    - 172.16.0.0/12   # Docker host-gateway / bridge subnets (required when HA uses network_mode: host)
     - 100.64.0.0/10   # Tailscale CGNAT subnet (if proxied via Tailscale)
     - 127.0.0.1
     - ::1
