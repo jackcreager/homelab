@@ -1,43 +1,24 @@
 # =============================================================================
-# Smart Home Box — All-in-One Pre-Wired Docker Desktop / Docker Compose Stack
+# Smart Home Box — Bespoke, Modular Docker Compose Stack
 # =============================================================================
-# Core services (always start — 18 containers on 172.30.0.0/24 "smarthome"):
-#   0.  Docker Socket Proxy   — Read-only Docker API broker (blocks POST/EXEC)
-#   1.  Portainer CE          — Docker container, image & stack GUI
-#   2.  Nginx Proxy Manager   — Nginx reverse proxy + SSL UI (pre-wired via setup.py)
-#   3.  Uptime Kuma v2        — Service, TCP & uptime availability monitoring
-#   4.  Pi-hole v6            — Network-wide DNS ad-blocker + pre-wired *.home.lan DNS
-#   5.  Homepage              — Auto-discovering dashboard + live widgets & stats
-#   6.  Home Assistant        — Smart home hub (pre-configured for Nginx & Tailscale)
-#   7.  Jellyfin              — Media server (movies, TV, & Live TV via Rebel IPTV)
-#   8.  Rebel IPTV            — Self-hosted Live TV M3U/XMLTV/HDHomeRun server
-#   9.  Tailscale             — Private Mesh VPN & Subnet Router (+ optional Exit Node)
-#   10. RustDesk ID (hbbs)    — Self-hosted RustDesk rendezvous server (encrypted-only)
-#   11. RustDesk Relay (hbbr) — Self-hosted RustDesk relay server (encrypted-only)
-#   12. Beszel Hub            — Lightweight CPU, RAM, disk, temp & container telemetry
-#   13. Beszel Agent          — Local host & Docker metrics collector (Unix socket)
-#   14. Dozzle                — Real-time read-only browser log viewer for Docker
-#   15. FileBrowser           — Web file manager for uploading/managing MEDIA_PATH
-#   16. Stirling-PDF          — Private local PDF toolkit (merge, split, OCR, sign)
-#   17. Diun                  — Docker image update notifier (watches all containers)
+# EVERY app uses Docker Compose `profiles:` (0 MB RAM until enabled!).
+# Run `python3 setup.py --web` (browser) or `python3 setup.py` (terminal) to
+# pick the exact containers you want and choose Simple (internal-only, minimal
+# logins) or Hardened (logins everywhere) mode.
 #
-# Optional add-on profiles (OFF by default — toggle via `python3 setup.py --apps`
-# or `COMPOSE_PROFILES=` in .env; once enabled, toggle on/off anytime in Portainer):
-#   - immich         (4 containers) — Private Google Photos replacement (:2283)
-#   - vaultwarden    (1 container)  — Self-hosted Bitwarden password manager (:8222)
-#   - mealie         (1 container)  — Recipe manager & meal planner (:9925)
-#   - paperless      (2 containers) — Document OCR & searchable PDF archive (:8010)
-#   - zigbee         (2 containers) — Mosquitto MQTT + Zigbee2MQTT bridge (:8081)
-#   - frigate        (1+1 cont.)    — Local AI camera NVR + Mosquitto (:5000 / :8971)
-#   - scrypted       (1 container)  — HomeKit / Google Home camera bridge (:10443)
-#   - audiobookshelf (1 container)  — Audiobooks & podcasts server (:13378)
-#   - jellyseerr     (1 container)  — Family media request portal for Jellyfin (:5055)
+# Available profiles (set via COMPOSE_PROFILES in .env or `python3 setup.py --apps`):
+#   Smart Home:      homeassistant, zigbee (+mosquitto), frigate (+mosquitto), scrypted
+#   Media:           jellyfin, iptv, immich (4 cont.), audiobookshelf, jellyseerr
+#   Tools & Files:   filebrowser, stirling-pdf, vaultwarden, mealie, paperless (2 cont.)
+#   Net & Remote:    pihole, npm, tailscale, rustdesk (hbbs+hbbr)
+#   Dashboard & Ops: homepage, portainer, uptime-kuma, beszel (hub+agent), dozzle, diun
+#   (Shared helpers: docker-socket-proxy and mosquitto auto-start only when needed!)
 #
 # Quick start:
 #   - Fresh Ubuntu/Debian NUC over SSH:
 #       curl -fsSL https://raw.githubusercontent.com/jackcreager/homelab/main/bootstrap.sh | bash -s -- --web
 #   - Local Web UI:  python3 setup.py --web  (opens http://127.0.0.1:8765)
-#   - Terminal UI:   python3 setup.py        (or toggle add-ons: python3 setup.py --apps)
+#   - Terminal UI:   python3 setup.py        (or toggle apps anytime: python3 setup.py --apps)
 #   - Dashboard:     http://<HOST_IP>:3000   (or http://home.home.lan)
 # =============================================================================
 
@@ -66,6 +47,7 @@ services:
   #    Loopback port 127.0.0.1:2375 serves host-mode Beszel Agent only (never LAN).
   # ---------------------------------------------------------------------------
   docker-socket-proxy:
+    profiles: ["homepage", "uptime-kuma", "beszel", "dozzle", "diun"]
     image: tecnativa/docker-socket-proxy:latest
     container_name: docker-socket-proxy
     restart: unless-stopped
@@ -113,6 +95,7 @@ services:
   #    Proxy:  http://portainer.<LOCAL_DOMAIN>
   # ---------------------------------------------------------------------------
   portainer:
+    profiles: ["portainer"]
     image: portainer/portainer-ce:lts
     container_name: portainer
     restart: unless-stopped
@@ -151,6 +134,7 @@ services:
   #    Default login: admin@example.com / changeme (change on first login)
   # ---------------------------------------------------------------------------
   nginx-proxy-manager:
+    profiles: ["npm"]
     image: jc21/nginx-proxy-manager:latest
     container_name: nginx-proxy-manager
     restart: unless-stopped
@@ -195,6 +179,7 @@ services:
   #    Direct: http://<HOST_IP>:3001  |  Proxy: http://uptime.<LOCAL_DOMAIN>
   # ---------------------------------------------------------------------------
   uptime-kuma:
+    profiles: ["uptime-kuma"]
     image: louislam/uptime-kuma:2
     container_name: uptime-kuma
     restart: unless-stopped
@@ -235,6 +220,7 @@ services:
   #    Direct: http://<HOST_IP>:8053/admin  |  Proxy: http://pihole.<LOCAL_DOMAIN>/admin
   # ---------------------------------------------------------------------------
   pihole:
+    profiles: ["pihole"]
     image: pihole/pihole:latest
     container_name: pihole
     restart: unless-stopped
@@ -279,6 +265,7 @@ services:
   #    Direct: http://<HOST_IP>:3000  |  Proxy: http://home.<LOCAL_DOMAIN>
   # ---------------------------------------------------------------------------
   homepage:
+    profiles: ["homepage"]
     image: ghcr.io/gethomepage/homepage:latest
     container_name: homepage
     restart: unless-stopped
@@ -311,6 +298,7 @@ services:
   #    Pre-configured in ./data/homeassistant/configuration.yaml to trust Nginx Proxy Manager!
   # ---------------------------------------------------------------------------
   homeassistant:
+    profiles: ["homeassistant"]
     image: ghcr.io/home-assistant/home-assistant:stable
     container_name: homeassistant
     restart: unless-stopped
@@ -361,6 +349,7 @@ services:
   #    Direct: http://<HOST_IP>:8096  |  Proxy: http://jellyfin.<LOCAL_DOMAIN>
   # ---------------------------------------------------------------------------
   jellyfin:
+    profiles: ["jellyfin"]
     image: jellyfin/jellyfin:latest
     container_name: jellyfin
     restart: unless-stopped
@@ -411,6 +400,7 @@ services:
   #      - XMLTV Guide:     http://iptv:8080/epg.xml
   # ---------------------------------------------------------------------------
   rebel-iptv:
+    profiles: ["iptv"]
     image: rebeliptv/iptv:latest
     container_name: rebel-iptv
     hostname: iptv
@@ -448,6 +438,7 @@ services:
   #    with zero router port forwarding.
   # ---------------------------------------------------------------------------
   tailscale:
+    profiles: ["tailscale"]
     image: tailscale/tailscale:latest
     container_name: tailscale
     hostname: ${TS_HOSTNAME:-smart-home-box}
@@ -508,6 +499,7 @@ services:
   #     Client Key:       contents of ./data/rustdesk/id_ed25519.pub
   # ---------------------------------------------------------------------------
   rustdesk-hbbs:
+    profiles: ["rustdesk"]
     image: rustdesk/rustdesk-server:latest
     container_name: rustdesk-hbbs
     command: hbbs -r ${RUSTDESK_RELAY_HOST:-${HOST_IP:-127.0.0.1}}:21117 -k _
@@ -551,6 +543,7 @@ services:
   #     Shares ./data/rustdesk:/root with hbbs so both enforce the same keypair.
   # ---------------------------------------------------------------------------
   rustdesk-hbbr:
+    profiles: ["rustdesk"]
     image: rustdesk/rustdesk-server:latest
     container_name: rustdesk-hbbr
     command: hbbr -k _
@@ -587,6 +580,7 @@ services:
   #     Connects to local beszel-agent over shared Unix socket (/beszel_socket/beszel.sock).
   # ---------------------------------------------------------------------------
   beszel:
+    profiles: ["beszel"]
     image: henrygd/beszel:latest
     container_name: beszel
     restart: unless-stopped
@@ -624,6 +618,7 @@ services:
   #     Paste the generated KEY (and TOKEN) into .env and run `docker compose up -d`.
   # ---------------------------------------------------------------------------
   beszel-agent:
+    profiles: ["beszel"]
     image: henrygd/beszel-agent:latest
     container_name: beszel-agent
     restart: unless-stopped
@@ -650,6 +645,7 @@ services:
   #     Proxy:  http://logs.<LOCAL_DOMAIN>
   # ---------------------------------------------------------------------------
   dozzle:
+    profiles: ["dozzle"]
     image: amir20/dozzle:latest
     container_name: dozzle
     restart: unless-stopped
@@ -693,6 +689,7 @@ services:
   #     First-boot password is printed by `setup.py` or `docker logs filebrowser`.
   # ---------------------------------------------------------------------------
   filebrowser:
+    profiles: ["filebrowser"]
     image: filebrowser/filebrowser:latest
     container_name: filebrowser
     restart: unless-stopped
@@ -707,6 +704,7 @@ services:
       - FB_DATABASE=/database/filebrowser.db
       - FB_PORT=80
       - FB_ADDRESS=0.0.0.0
+      - FB_NOAUTH=${FILEBROWSER_NOAUTH:-false}
     volumes:
       - ${MEDIA_PATH:-./media}:/srv
       - ./data/filebrowser/database:/database
@@ -729,6 +727,7 @@ services:
   #     Java heap & memory capped for smooth operation on an 8 GB RAM NUC.
   # ---------------------------------------------------------------------------
   stirling-pdf:
+    profiles: ["stirling-pdf"]
     image: stirlingtools/stirling-pdf:latest
     # Tip: Swap to `stirlingtools/stirling-pdf:latest-ultra-lite` if you don't need OCR/Office conversion.
     container_name: stirling-pdf
@@ -745,7 +744,7 @@ services:
       - "8086:8080"
     environment:
       - TZ=${TZ:-America/Chicago}
-      - DOCKER_ENABLE_SECURITY=false # Private on LAN & Tailscale; set true for user logins
+      - DOCKER_ENABLE_SECURITY=${STIRLING_ENABLE_SECURITY:-false}
       - UI_APPNAME=Smart Home PDF Tools
       - JAVA_OPTS=-Xmx768m
     volumes:
@@ -772,6 +771,7 @@ services:
   #     Uncomment a notification provider below (Discord, Ntfy, Gotify, etc.) to get alerts.
   # ---------------------------------------------------------------------------
   diun:
+    profiles: ["diun"]
     image: crazymax/diun:latest
     container_name: diun
     command: serve
@@ -1011,6 +1011,7 @@ services:
       - PAPERLESS_SECRET_KEY=${PAPERLESS_SECRET_KEY:-changeme-paperless-secret-key}
       - PAPERLESS_ADMIN_USER=${PAPERLESS_ADMIN_USER:-admin}
       - PAPERLESS_ADMIN_PASSWORD=${PAPERLESS_ADMIN_PASSWORD:-changeme-paperless}
+      - PAPERLESS_AUTO_LOGIN_USERNAME=${PAPERLESS_AUTO_LOGIN_USERNAME:-}
       - PAPERLESS_URL=http://${HOST_IP:-127.0.0.1}:8010
       - PAPERLESS_OCR_LANGUAGE=eng
     volumes:
@@ -1108,11 +1109,11 @@ services:
       - no-new-privileges:true
     shm_size: "256mb" # Increase to 512mb+ for multiple 4K cameras
     ports:
-      - "127.0.0.1:5000:5000" # Unauthenticated internal API — loopback-only (HA integration)
-      - "8971:8971"           # Authenticated HTTPS Web UI
-      - "8554:8554"           # RTSP restream
-      - "8555:8555/tcp"       # WebRTC over TCP
-      - "8555:8555/udp"       # WebRTC over UDP
+      - "${FRIGATE_HTTP_BIND_IP:-127.0.0.1}:5000:5000" # Internal/no-auth HTTP UI (127.0.0.1 in hardened mode; 0.0.0.0 in simple mode)
+      - "8971:8971"                                    # Authenticated HTTPS Web UI
+      - "8554:8554"                                    # RTSP restream
+      - "8555:8555/tcp"                                # WebRTC over TCP
+      - "8555:8555/udp"                                # WebRTC over UDP
     environment:
       - TZ=${TZ:-America/Chicago}
     volumes:

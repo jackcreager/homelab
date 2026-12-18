@@ -7,7 +7,7 @@
 [![Docker Compose](https://img.shields.io/badge/Docker%20Compose-v2-2496ED?logo=docker&logoColor=white)](./docker-compose.yml)
 [![Python 3](https://img.shields.io/badge/Setup%20Wizard-Python%203%20(Zero%20Deps)-3776AB?logo=python&logoColor=white)](./setup.py)
 [![Platforms](https://img.shields.io/badge/Platforms-Linux%20%7C%20macOS%20%7C%20Windows-informational)](#prerequisites)
-[![Containers](https://img.shields.io/badge/Stack-18%20Core%20%2B%209%20Add--Ons-2ea44f)](#whats-included)
+[![Containers](https://img.shields.io/badge/Catalog-24%20Bespoke%20Apps%20(Pick%20Any)-2ea44f)](#whats-included)
 
 [Features](#highlights) · [Architecture](#architecture) · [What's Included](#whats-included) · [Quick Start](#quick-start) · [HA LAN Discovery](#home-assistant-lan-device-discovery) · [Remote Access](#remote-access) · [Post-Install](#first-time-app-setup)
 
@@ -26,13 +26,12 @@ Every service, config file, reverse-proxy rule, local DNS record (`*.home.lan`),
 
 ## Highlights
 
-- **Guided Browser & Terminal Setup** — Zero-dependency Python 3 wizard (`setup.py --web` or `setup.py`) auto-detects your timezone, LAN IP, and subnet, estimates RAM usage as you toggle add-ons, generates `.env`, starts containers, rotates Nginx Proxy Manager's default credentials, and auto-registers all WebSocket reverse-proxy hosts.
+- **100% Bespoke Per-App Selection** — **Every single app** (all 24 apps across 28 containers) uses Docker Compose `profiles:` (**0 MB RAM** until selected). Both the Browser UI (`setup.py --web`) and Terminal Wizard (`setup.py`) let you pick each container individually—or start from a preset—and only prompt for `.env` settings needed by the apps you chose.
+- **Simple (Internal-Only) vs Hardened Login Modes (`AUTH_MODE`)** — Choose **Simple / Internal-Only** for a private home LAN box to automatically disable optional logins wherever supported (**Paperless-ngx** auto-login, **Stirling-PDF**, **FileBrowser**, **Dozzle**, **Zigbee2MQTT**, **Frigate `:5000`**; plus Uptime Kuma's 1-click *Disable Auth* in UI), or **Hardened** to enforce logins/tokens everywhere.
 - **1-Command Fresh Linux Bootstrap** — [`bootstrap.sh`](./bootstrap.sh) turns a fresh Ubuntu/Debian mini-PC into a running homelab over SSH: installs Docker Engine + Compose v2, frees Port 53 from `systemd-resolved`, enables IP forwarding for Tailscale, clones the repo, and launches the Web Setup Wizard.
 - **Pre-Wired Networking & Local DNS** — Pinned Docker bridge network (`smarthome`, `172.30.0.0/24`) with static IPs for core infrastructure, Pi-hole v6 local DNS + DNSSEC for all 22 `*.home.lan` hostnames, automatic Linux **host networking** (`docker-compose.ha-host.yml`) for Home Assistant LAN IoT discovery, and pre-configured `trusted_proxies` so `ha.home.lan` works with zero `400 Bad Request` errors.
 - **Zero Port Forwarding Remote Access** — Tailscale kernel-mode subnet router (plus optional exit node) and a private encrypted RustDesk ID/relay server (`-k _`) give you full LAN, `*.home.lan`, Pi-hole, and remote desktop access from anywhere without opening router ports.
-- **Defense-in-Depth Container Hardening** — Read-only `docker-socket-proxy` (`POST=0`, `EXEC=0`) replaces raw `docker.sock` mounts on monitoring/dashboard containers, `security_opt: no-new-privileges:true` across app containers, fail-closed bcrypt login for Dozzle, loopback-restricted internal APIs (Mosquitto `:1883`, Frigate `:5000`), and `chmod 600` on `.env` and backups.
-- **Modular 8 GB RAM Friendly Design** — 18 lightweight core containers idle around **~1.8–2.5 GB RAM**, hardened with log rotation (`10 MB × 3`), healthchecks, Stirling-PDF memory limits, and 14-day Home Assistant recorder retention. Enable any of the **9 optional add-on stacks** on demand with `python3 setup.py --apps` (**0 MB RAM** while disabled).
-- **Live Dashboard Out of the Box** — Homepage auto-discovers active core and optional apps via Docker labels with live CPU/RAM/status badges and pre-wired Pi-hole v6 + Nginx Proxy Manager widgets.
+- **Defense-in-Depth Container Hardening** — Read-only `docker-socket-proxy` (`POST=0`, `EXEC=0`, auto-started only when a monitoring app is selected) replaces raw `docker.sock` mounts, `security_opt: no-new-privileges:true` across app containers, log rotation (`10 MB × 3`), Stirling-PDF memory capping, and `chmod 600` on `.env` and backups.
 
 ---
 
@@ -63,42 +62,45 @@ flowchart LR
 
 ## What's Included
 
-### Core Stack (18 Containers — Enabled by Default)
+### Bespoke App Catalog (All 24 Apps — Every App Is Selectable via `COMPOSE_PROFILES`)
 
-| Category | Service | Direct URL / Ports | Local Domain (`*.home.lan`) | Role |
-| :--- | :--- | :--- | :--- | :--- |
-| **Security** | [Docker Socket Proxy](https://github.com/Tecnativa/docker-socket-proxy) | `127.0.0.1:2375` *(loopback-only)* | — | Read-only Docker API broker (`POST=0`, `EXEC=0`) for monitoring apps |
-| **Dashboard** | [Homepage](https://gethomepage.dev) | `http://<HOST_IP>:3000` | `http://home.home.lan` | Unified dashboard with live widgets & Docker auto-discovery |
-| **Smart Home** | [Home Assistant](https://www.home-assistant.io) | `http://<HOST_IP>:8123` | `http://ha.home.lan` | Smart home automation hub (pre-trusted for NPM & Tailscale) |
-| **Media** | [Jellyfin](https://jellyfin.org) | `http://<HOST_IP>:8096` | `http://jellyfin.home.lan` | Self-hosted media server with optional Intel QuickSync |
-| **Media** | [Rebel IPTV](https://rebeliptv.com) | `http://<HOST_IP>:8080` | `http://iptv.home.lan` | Live TV tuner / EPG bridge for Jellyfin |
-| **Tools & Files** | [FileBrowser](https://filebrowser.org) | `http://<HOST_IP>:8085` | `http://files.home.lan` | Web file manager for media and shared folders |
-| **Tools & Files** | [Stirling-PDF](https://www.stirlingpdf.com) | `http://<HOST_IP>:8086` | `http://pdf.home.lan` | Local PDF Swiss Army knife (merge, split, OCR, convert) |
-| **Networking** | [Pi-hole v6](https://pi-hole.net) | `http://<HOST_IP>:8053/admin` (`53`) | `http://pihole.home.lan/admin` | Network-wide ad blocker & `*.home.lan` local DNS (`172.30.0.53`) |
-| **Networking** | [Nginx Proxy Manager](https://nginxproxymanager.com) | `http://<HOST_IP>:81` (`80`/`443`) | `http://proxy.home.lan` | Reverse proxy with WebSockets & SSL (`172.30.0.100`) |
-| **Remote Access** | [Tailscale](https://tailscale.com) | Tailscale Admin Console | — | Mesh VPN subnet router & optional exit node (`172.30.0.250`) |
-| **Remote Access** | [RustDesk (`hbbs` + `hbbr`)](https://rustdesk.com) | TCP `21115–21117`, UDP `21116` | `rustdesk.home.lan` | Private key-enforced remote desktop server (`172.30.0.120–121`) |
-| **Infrastructure** | [Portainer CE](https://www.portainer.io) | `https://<HOST_IP>:9443` | `http://portainer.home.lan` | Docker container management UI |
-| **Infrastructure** | [Uptime Kuma v2](https://uptime.kuma.pet) | `http://<HOST_IP>:3001` | `http://uptime.home.lan` | Service uptime monitoring & status pages |
-| **Infrastructure** | [Beszel Hub + Agent](https://beszel.dev) | `http://<HOST_IP>:8090` | `http://metrics.home.lan` | Lightweight host & container resource metrics |
-| **Infrastructure** | [Dozzle](https://dozzle.dev) | `http://<HOST_IP>:8888` *(auth-gated)* | `http://logs.home.lan` | Real-time Docker log viewer (bcrypt login auto-provisioned by `setup.py`) |
-| **Infrastructure** | [Diun](https://crazymax.dev/diun/) | Background (`0 8 * * *`) | — | Daily Docker image update notifications (Discord / ntfy) |
+Nothing is installed unless you choose it (**0 MB RAM** while disabled). Shared helper containers (`docker-socket-proxy` and `mosquitto`) start automatically only when an app you selected depends on them. Change your selection anytime with **`python3 setup.py --apps`** or the Web Setup Wizard.
 
-### Optional Add-On Profiles (Off by Default — 0 MB RAM Until Enabled)
+#### Core Smart Home, Media, Networking & Infrastructure Apps
 
-All 9 add-on stacks are pre-wired in [`docker-compose.yml`](./docker-compose.yml) via Docker Compose `profiles:` (`COMPOSE_PROFILES` in `.env`). Toggle any of them anytime via **`python3 setup.py --apps`** or the Web Setup Wizard.
+| Profile | Category | Service | Direct URL / Ports | Local Domain (`*.home.lan`) | Simple Mode Login |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `homepage` | **Dashboard** | [Homepage](https://gethomepage.dev) | `http://<HOST_IP>:3000` | `http://home.home.lan` | No login |
+| `homeassistant` | **Smart Home** | [Home Assistant](https://www.home-assistant.io) | `http://<HOST_IP>:8123` | `http://ha.home.lan` | Account required by app |
+| `jellyfin` | **Media** | [Jellyfin](https://jellyfin.org) | `http://<HOST_IP>:8096` | `http://jellyfin.home.lan` | Account required by app |
+| `iptv` | **Media** | [Rebel IPTV](https://rebeliptv.com) | `http://<HOST_IP>:8080` | `http://iptv.home.lan` | No login by default |
+| `filebrowser` | **Tools & Files** | [FileBrowser](https://filebrowser.org) | `http://<HOST_IP>:8085` | `http://files.home.lan` | **No login** (`FB_NOAUTH=true`) |
+| `stirling-pdf` | **Tools & Files** | [Stirling-PDF](https://www.stirlingpdf.com) | `http://<HOST_IP>:8086` | `http://pdf.home.lan` | **No login** |
+| `pihole` | **Networking** | [Pi-hole v6](https://pi-hole.net) | `http://<HOST_IP>:8053/admin` (`53`) | `http://pihole.home.lan/admin` | Admin password in `.env` |
+| `npm` | **Networking** | [Nginx Proxy Manager](https://nginxproxymanager.com) | `http://<HOST_IP>:81` (`80`/`443`) | `http://proxy.home.lan` | Admin login (auto-wired) |
+| `tailscale` | **Remote Access** | [Tailscale](https://tailscale.com) | Tailscale Admin Console | — | Tailscale account |
+| `rustdesk` | **Remote Access** | [RustDesk (`hbbs` + `hbbr`)](https://rustdesk.com) | TCP `21115–21117`, UDP `21116` | `rustdesk.home.lan` | Ed25519 key (`-k _`) |
+| `portainer` | **Infrastructure** | [Portainer CE](https://www.portainer.io) | `https://<HOST_IP>:9443` | `http://portainer.home.lan` | Admin login (Docker root UI) |
+| `uptime-kuma` | **Infrastructure** | [Uptime Kuma v2](https://uptime.kuma.pet) | `http://<HOST_IP>:3001` | `http://uptime.home.lan` | 1-click *Disable Auth* in UI |
+| `beszel` | **Infrastructure** | [Beszel Hub + Agent](https://beszel.dev) | `http://<HOST_IP>:8090` | `http://metrics.home.lan` | Account required by app |
+| `dozzle` | **Infrastructure** | [Dozzle](https://dozzle.dev) | `http://<HOST_IP>:8888` | `http://logs.home.lan` | **No login** (bcrypt in hardened) |
+| `diun` | **Infrastructure** | [Diun](https://crazymax.dev/diun/) | Background (`0 8 * * *`) | — | Background daemon |
 
-| Profile | Application | Direct URL / Ports | Local Domain | Approx. RAM |
-| :--- | :--- | :--- | :--- | :--- |
-| `vaultwarden` | [**Vaultwarden**](https://github.com/dani-garcia/vaultwarden) *(Bitwarden-compatible passwords)* | `http://<HOST_IP>:8222` *(HTTPS required for login)* | `http://vault.home.lan` | ~30 MB |
-| `audiobookshelf` | [**Audiobookshelf**](https://www.audiobookshelf.org) *(Audiobooks & podcasts)* | `http://<HOST_IP>:13378` | `http://books.home.lan` | ~80 MB |
-| `zigbee` | [**Mosquitto**](https://mosquitto.org) + [**Zigbee2MQTT**](https://www.zigbee2mqtt.io) *(Zigbee smart devices)* | `http://<HOST_IP>:8081` (`127.0.0.1:1883` MQTT) | `http://zigbee.home.lan` | ~90 MB |
-| `mealie` | [**Mealie**](https://mealie.io) *(Self-hosted recipe manager)* | `http://<HOST_IP>:9925` | `http://recipes.home.lan` | ~120 MB |
-| `jellyseerr` | [**Jellyseerr**](https://github.com/fallenbagel/jellyseerr) *(Family media request portal)* | `http://<HOST_IP>:5055` | `http://requests.home.lan` | ~120 MB |
-| `scrypted` | [**Scrypted**](https://www.scrypted.app) *(HomeKit Secure Video / cameras)* | `https://<HOST_IP>:10443` (`11080` HTTP) | `http://scrypted.home.lan` | ~150 MB |
-| `paperless` | [**Paperless-ngx**](https://docs.paperless-ngx.com) *(OCR document archive)* | `http://<HOST_IP>:8010` | `http://docs.home.lan` | ~400 MB |
-| `frigate` | [**Frigate NVR**](https://frigate.video) *(Local AI camera NVR + Mosquitto)* | `https://<HOST_IP>:8971` (`127.0.0.1:5000`, `8554`, `8555`) | `http://cameras.home.lan` | ~0.5–1.5 GB |
-| `immich` | [**Immich**](https://immich.app) *(Self-hosted Google Photos, 4 containers)* | `http://<HOST_IP>:2283` | `http://photos.home.lan` | ~1.5–2 GB |
+*(Auto-started helper: [Docker Socket Proxy](https://github.com/Tecnativa/docker-socket-proxy) starts automatically at `127.0.0.1:2375` only if `homepage`, `uptime-kuma`, `beszel`, `dozzle`, or `diun` is selected.)*
+
+#### Extra Smart Home, Media & Productivity Apps
+
+| Profile | Application | Direct URL / Ports | Local Domain | Simple Mode Login | Approx. RAM |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `vaultwarden` | [**Vaultwarden**](https://github.com/dani-garcia/vaultwarden) *(Bitwarden passwords)* | `http://<HOST_IP>:8222` *(HTTPS req.)* | `http://vault.home.lan` | Account required | ~30 MB |
+| `audiobookshelf` | [**Audiobookshelf**](https://www.audiobookshelf.org) *(Audiobooks & podcasts)* | `http://<HOST_IP>:13378` | `http://books.home.lan` | Account required | ~80 MB |
+| `zigbee` | [**Mosquitto**](https://mosquitto.org) + [**Zigbee2MQTT**](https://www.zigbee2mqtt.io) | `http://<HOST_IP>:8081` (`127.0.0.1:1883`) | `http://zigbee.home.lan` | **No login** (token in hardened) | ~90 MB |
+| `mealie` | [**Mealie**](https://mealie.io) *(Self-hosted recipe manager)* | `http://<HOST_IP>:9925` | `http://recipes.home.lan` | Account required | ~120 MB |
+| `jellyseerr` | [**Jellyseerr**](https://github.com/fallenbagel/jellyseerr) *(Media requests)* | `http://<HOST_IP>:5055` | `http://requests.home.lan` | Uses Jellyfin login | ~120 MB |
+| `scrypted` | [**Scrypted**](https://www.scrypted.app) *(HomeKit Secure Video)* | `https://<HOST_IP>:10443` (`11080`) | `http://scrypted.home.lan` | Account required | ~150 MB |
+| `paperless` | [**Paperless-ngx**](https://docs.paperless-ngx.com) *(OCR document archive)* | `http://<HOST_IP>:8010` | `http://docs.home.lan` | **Auto-login** (no prompt) | ~400 MB |
+| `frigate` | [**Frigate NVR**](https://frigate.video) *(Local AI NVR + Mosquitto)* | `http://<HOST_IP>:5000` / `https://:8971` | `http://cameras.home.lan` | **No login on `:5000`** (`:8971` in hardened) | ~0.5–1.5 GB |
+| `immich` | [**Immich**](https://immich.app) *(Self-hosted Google Photos, 4 cont.)* | `http://<HOST_IP>:2283` | `http://photos.home.lan` | Account required | ~1.5–2 GB |
 
 ---
 
@@ -115,9 +117,18 @@ All 9 add-on stacks are pre-wired in [`docker-compose.yml`](./docker-compose.yml
 
 ## Quick Start
 
-### Option 1: Fresh Ubuntu / Debian Mini-PC or Intel NUC (Recommended)
+### Option 1: Zero-Prerequisite Automatic Installer (Windows, macOS & Linux — Easiest!)
 
-Start from a brand-new Linux install with no Docker or Git required:
+Downloaded this repo on a machine with **no Python or Docker installed yet**? Run the matching automatic installer — **Docker Desktop is completely optional** on every OS (works equally well on headless servers, Mac Minis, Linux NUCs, and desktops):
+
+- **Linux (Headless Server, NUC, or Desktop):** Run **`bash install.sh`** *(uses [`bootstrap.sh`](./bootstrap.sh) to install **headless Docker Engine + Compose v2** — zero Docker Desktop, frees Port 53, and launches the wizard)*
+- **macOS (Desktop or Headless Mac Mini):** Double-click **[`install.command`](./install.command)** in Finder *(or run `bash install.sh` in Terminal)* — installs Python 3 and lets you choose **Headless Colima + Docker Engine** (no GUI/account), **Docker Desktop**, or skip (also auto-detects existing Colima, OrbStack, or Docker Desktop!).
+- **Windows 10 / 11:** Double-click **[`install.bat`](./install.bat)** *(or run `.\install.ps1` in PowerShell)* — installs Python 3.12 via `winget` and lets you choose **Docker Desktop**, **Headless Docker Engine inside WSL2 Ubuntu** (no Docker Desktop GUI/license), or skip.
+- **Useful installer flags:** `--cli` *(terminal wizard instead of browser UI)*, `--headless` / `--engine` *(skip Docker Desktop and GUI prompts automatically)*, `--desktop` *(prefer Docker Desktop)*, `--apps` *(jump straight into the Bespoke App Manager)*.
+
+### Option 2: Fresh Ubuntu / Debian Mini-PC or Intel NUC over SSH (1-Command Bootstrap)
+
+Start from a brand-new Linux server without even cloning the repo first:
 
 1. **SSH into your mini-PC with an encrypted local tunnel for the setup UI:**
    ```bash
@@ -129,29 +140,25 @@ Start from a brand-new Linux install with no Docker or Git required:
    ```
    > [!NOTE]
    > Prefer inspecting before executing? Download [`bootstrap.sh`](./bootstrap.sh) first, review it, and run `bash bootstrap.sh --web`. For pure terminal setup over SSH without port forwarding, omit `--web` and run `cd ~/homelab && python3 setup.py`.
-3. **Open [`http://127.0.0.1:8765`](http://127.0.0.1:8765) on your laptop** — review auto-detected settings, set passwords, toggle optional apps, and click **Save, Launch & Auto-Wire**.
+3. **Open [`http://127.0.0.1:8765`](http://127.0.0.1:8765) on your laptop** — pick the exact apps you want, choose **Simple (Internal-Only)** or **Hardened** logins, review auto-detected settings, and click **Save, Launch & Auto-Wire**.
 
-### Option 2: Existing Docker Host (macOS, Linux, or Windows)
+### Option 3: Already Have Python 3 & Docker Installed?
 
 ```bash
 git clone https://github.com/jackcreager/homelab.git
 cd homelab
-```
 
-Launch either the **Browser Setup Wizard** (opens `http://127.0.0.1:8765`) or the **Terminal Wizard** (Python 3 standard library only — no `pip install`):
-
-```bash
-# Browser Web UI (recommended)
+# Browser Web UI (opens http://127.0.0.1:8765)
 python3 setup.py --web      # Windows: python setup.py --web
 
-# Terminal UI
+# Terminal Wizard (asks each app one-by-one or via checklist)
 python3 setup.py            # Windows: python setup.py
 ```
 
 Once complete, open your dashboard at **`http://<HOST_IP>:3000`** (or `http://home.home.lan` once Pi-hole DNS is active).
 
 <details>
-<summary><strong>Option 3: Manual Setup (<code>.env</code> + Helper Scripts)</strong></summary>
+<summary><strong>Option 4: Manual Setup (<code>.env</code> + Helper Scripts)</strong></summary>
 
 1. Copy [`.env.example`](./.env.example) to `.env` and edit at minimum:
    - `TZ` — your IANA timezone (e.g., `America/Chicago`)
@@ -269,12 +276,14 @@ A few services generate private credentials only after you create your personal 
 
 ```text
 homelab/
-├── docker-compose.yml          # 18 core services + 9 opt-in profiles, socket proxy & hardening
+├── install.bat / install.ps1   # Foolproof Windows installer (auto-installs Python + Docker Desktop)
+├── install.command / install.sh# Foolproof macOS/Linux installer (auto-installs Python + Docker)
+├── bootstrap.sh                # 1-command Ubuntu/Debian fresh host installer over SSH
+├── docker-compose.yml          # 24 bespoke app profiles (32 services), socket proxy & hardening
 ├── docker-compose.ha-host.yml  # Linux override: Home Assistant host networking for LAN discovery
-├── setup.py                    # Guided terminal wizard, NPM/Dozzle auto-wiring, app toggles & backups
+├── setup.py                    # Guided bespoke terminal wizard, NPM/Dozzle wiring & backups
 ├── setup_web.py                # Local-only browser Web Setup Wizard (zero external dependencies)
-├── bootstrap.sh                # 1-command Ubuntu/Debian fresh host installer
-├── start.sh / start.ps1        # Convenience launchers (delegate to setup.py)
+├── start.sh / start.ps1        # Convenience launchers (auto-delegate to installer if prereqs missing)
 ├── user-guide.html             # Offline interactive household guide & printable cheat sheet
 ├── technical-guide.html        # Full architecture, security model, port matrix & per-app specs
 ├── .env.example                # Environment template (copied to gitignored .env during setup)

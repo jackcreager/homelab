@@ -51,10 +51,11 @@ def default_ha_network_mode() -> str:
     return "host" if platform.system() == "Linux" else "bridge"
 
 
-def resolve_ha_network_env(mode: str) -> dict[str, str]:
+def resolve_ha_network_env(mode: str, enabled_profiles: list[str] | None = None) -> dict[str, str]:
     """Return consistent .env keys for Home Assistant host vs. bridge networking."""
     normalized = "host" if str(mode).strip().lower() == "host" else "bridge"
-    if normalized == "host":
+    ha_selected = enabled_profiles is None or "homeassistant" in enabled_profiles
+    if normalized == "host" and ha_selected:
         return {
             "HA_NETWORK_MODE": "host",
             "HA_UPSTREAM_HOST": "host.docker.internal",
@@ -62,95 +63,385 @@ def resolve_ha_network_env(mode: str) -> dict[str, str]:
             "COMPOSE_FILE": "docker-compose.yml:docker-compose.ha-host.yml",
         }
     return {
-        "HA_NETWORK_MODE": "bridge",
-        "HA_UPSTREAM_HOST": "homeassistant",
+        "HA_NETWORK_MODE": normalized,
+        "HA_UPSTREAM_HOST": "host.docker.internal" if normalized == "host" else "homeassistant",
         "COMPOSE_PATH_SEPARATOR": ":",
         "COMPOSE_FILE": "docker-compose.yml",
     }
 
-OPTIONAL_APPS = [
+
+APP_CATEGORIES = [
+    "Smart Home",
+    "Media",
+    "Tools & Files",
+    "Networking & Remote Access",
+    "Dashboard & Infrastructure",
+]
+
+APP_CATALOG = [
+    # Smart Home
     {
-        "profile": "vaultwarden",
-        "name": "Vaultwarden",
-        "desc": "Bitwarden password manager (~30 MB RAM; needs HTTPS)",
-        "ram": "light",
-        "direct_url": "http://{host_ip}:8222",
-        "proxy": ("vault", "http", "vaultwarden", 80),
-        "url": "https://github.com/dani-garcia/vaultwarden",
+        "profile": "homeassistant",
+        "name": "Home Assistant",
+        "category": "Smart Home",
+        "desc": "Local smart home automation hub for lights, sensors, Matter & HomeKit (~350 MB RAM)",
+        "ram": "medium",
+        "ram_mb": 350,
+        "containers": 1,
+        "direct_url": "http://{host_ip}:8123",
+        "proxy": ("ha", "http", "homeassistant", 8123),
+        "auth_simple": "Account required by app",
+        "url": "https://www.home-assistant.io/",
     },
     {
-        "profile": "mealie",
-        "name": "Mealie",
-        "desc": "Family recipes & meal planner (~120 MB RAM)",
+        "profile": "zigbee",
+        "name": "Zigbee2MQTT (+ Mosquitto)",
+        "category": "Smart Home",
+        "desc": "Local MQTT broker & Zigbee hub for bulbs/sensors (~90 MB RAM)",
         "ram": "light",
-        "direct_url": "http://{host_ip}:9925",
-        "proxy": ("recipes", "http", "mealie", 9000),
-        "url": "https://mealie.io/",
+        "ram_mb": 90,
+        "containers": 2,
+        "direct_url": "http://{host_ip}:8081",
+        "proxy": ("zigbee", "http", "zigbee2mqtt", 8080),
+        "auth_simple": "No login in simple mode",
+        "url": "https://www.zigbee2mqtt.io/",
+    },
+    {
+        "profile": "frigate",
+        "name": "Frigate NVR (+ Mosquitto)",
+        "category": "Smart Home",
+        "desc": "Local AI security camera NVR (~500 MB-1.5 GB RAM; best w/ iGPU/Coral)",
+        "ram": "heavy",
+        "ram_mb": 900,
+        "containers": 2,
+        "direct_url": "http://{host_ip}:5000",
+        "direct_url_hardened": "https://{host_ip}:8971",
+        "proxy": ("cameras", "http", "frigate", 5000),
+        "proxy_hardened": ("cameras", "https", "frigate", 8971),
+        "auth_simple": "No login on :5000 in simple mode",
+        "url": "https://frigate.video/",
+    },
+    {
+        "profile": "scrypted",
+        "name": "Scrypted",
+        "category": "Smart Home",
+        "desc": "Fast HomeKit Secure Video & Google camera bridge (~150 MB RAM)",
+        "ram": "light",
+        "ram_mb": 150,
+        "containers": 1,
+        "direct_url": "https://{host_ip}:10443",
+        "proxy": ("scrypted", "http", "scrypted", 11080),
+        "auth_simple": "Account required by app",
+        "url": "https://www.scrypted.app/",
+    },
+    # Media
+    {
+        "profile": "jellyfin",
+        "name": "Jellyfin",
+        "category": "Media",
+        "desc": "Self-hosted movies, TV shows, music & Live TV streaming (~250 MB RAM)",
+        "ram": "medium",
+        "ram_mb": 250,
+        "containers": 1,
+        "direct_url": "http://{host_ip}:8096",
+        "proxy": ("jellyfin", "http", "jellyfin", 8096),
+        "auth_simple": "Account required by app",
+        "url": "https://jellyfin.org/",
+    },
+    {
+        "profile": "iptv",
+        "name": "Rebel IPTV",
+        "category": "Media",
+        "desc": "Live TV M3U/XMLTV/HDHomeRun tuner server for Jellyfin (~80 MB RAM)",
+        "ram": "light",
+        "ram_mb": 80,
+        "containers": 1,
+        "direct_url": "http://{host_ip}:8080",
+        "proxy": ("iptv", "http", "iptv", 8080),
+        "auth_simple": "No login by default",
+        "url": "https://rebeliptv.com/",
+    },
+    {
+        "profile": "immich",
+        "name": "Immich Photos",
+        "category": "Media",
+        "desc": "Self-hosted Google Photos backup & AI search (4 containers, ~1.5-2 GB RAM)",
+        "ram": "heavy",
+        "ram_mb": 1700,
+        "containers": 4,
+        "direct_url": "http://{host_ip}:2283",
+        "proxy": ("photos", "http", "immich-server", 2283),
+        "auth_simple": "Account required by app",
+        "url": "https://immich.app/",
     },
     {
         "profile": "audiobookshelf",
         "name": "Audiobookshelf",
-        "desc": "Audiobooks & podcasts server (~80 MB RAM)",
+        "category": "Media",
+        "desc": "Self-hosted audiobooks & podcasts server (~80 MB RAM)",
         "ram": "light",
+        "ram_mb": 80,
+        "containers": 1,
         "direct_url": "http://{host_ip}:13378",
         "proxy": ("books", "http", "audiobookshelf", 80),
+        "auth_simple": "Account required by app",
         "url": "https://www.audiobookshelf.org/",
     },
     {
         "profile": "jellyseerr",
         "name": "Jellyseerr",
-        "desc": "Family movie/TV request portal for Jellyfin (~120 MB RAM)",
+        "category": "Media",
+        "desc": "Family movie & TV request portal for Jellyfin (~120 MB RAM)",
         "ram": "light",
+        "ram_mb": 120,
+        "containers": 1,
         "direct_url": "http://{host_ip}:5055",
         "proxy": ("requests", "http", "jellyseerr", 5055),
+        "auth_simple": "Uses Jellyfin sign-in",
         "url": "https://github.com/fallenbagel/jellyseerr",
+    },
+    # Tools & Files
+    {
+        "profile": "filebrowser",
+        "name": "FileBrowser",
+        "category": "Tools & Files",
+        "desc": "Web file manager to upload & organize MEDIA_PATH (~30 MB RAM)",
+        "ram": "light",
+        "ram_mb": 30,
+        "containers": 1,
+        "direct_url": "http://{host_ip}:8085",
+        "proxy": ("files", "http", "filebrowser", 80),
+        "auth_simple": "No login in simple mode",
+        "url": "https://filebrowser.org/",
+    },
+    {
+        "profile": "stirling-pdf",
+        "name": "Stirling-PDF",
+        "category": "Tools & Files",
+        "desc": "Private local PDF toolkit: merge, split, OCR & sign (~350 MB RAM)",
+        "ram": "medium",
+        "ram_mb": 350,
+        "containers": 1,
+        "direct_url": "http://{host_ip}:8086",
+        "proxy": ("pdf", "http", "stirling-pdf", 8080),
+        "auth_simple": "No login in simple mode",
+        "url": "https://www.stirlingpdf.com/",
+    },
+    {
+        "profile": "vaultwarden",
+        "name": "Vaultwarden",
+        "category": "Tools & Files",
+        "desc": "Bitwarden-compatible password manager (~30 MB RAM; needs HTTPS)",
+        "ram": "light",
+        "ram_mb": 30,
+        "containers": 1,
+        "direct_url": "http://{host_ip}:8222",
+        "proxy": ("vault", "http", "vaultwarden", 80),
+        "auth_simple": "Account required (password vault)",
+        "url": "https://github.com/dani-garcia/vaultwarden",
+    },
+    {
+        "profile": "mealie",
+        "name": "Mealie",
+        "category": "Tools & Files",
+        "desc": "Family recipe book, meal planner & grocery lists (~120 MB RAM)",
+        "ram": "light",
+        "ram_mb": 120,
+        "containers": 1,
+        "direct_url": "http://{host_ip}:9925",
+        "proxy": ("recipes", "http", "mealie", 9000),
+        "auth_simple": "Account required by app",
+        "url": "https://mealie.io/",
     },
     {
         "profile": "paperless",
         "name": "Paperless-ngx",
-        "desc": "Document scanner, OCR & PDF archive (~400 MB RAM)",
+        "category": "Tools & Files",
+        "desc": "Document scanner, OCR & searchable PDF archive (2 cont., ~400 MB RAM)",
         "ram": "medium",
+        "ram_mb": 400,
+        "containers": 2,
         "direct_url": "http://{host_ip}:8010",
         "proxy": ("docs", "http", "paperless", 8000),
+        "auth_simple": "Auto-login (no prompt) in simple mode",
         "url": "https://docs.paperless-ngx.com/",
     },
+    # Networking & Remote Access
     {
-        "profile": "zigbee",
-        "name": "Mosquitto + Zigbee2MQTT",
-        "desc": "Local MQTT broker & Zigbee hub (~90 MB RAM)",
+        "profile": "pihole",
+        "name": "Pi-hole v6",
+        "category": "Networking & Remote Access",
+        "desc": "Network-wide DNS ad-blocker & *.home.lan local DNS (~80 MB RAM)",
         "ram": "light",
-        "direct_url": "http://{host_ip}:8081",
-        "proxy": ("zigbee", "http", "zigbee2mqtt", 8080),
-        "url": "https://www.zigbee2mqtt.io/",
+        "ram_mb": 80,
+        "containers": 1,
+        "direct_url": "http://{host_ip}:8053/admin",
+        "proxy": ("pihole", "http", "pihole", 80),
+        "auth_simple": "Admin password in .env",
+        "url": "https://pi-hole.net/",
     },
     {
-        "profile": "scrypted",
-        "name": "Scrypted",
-        "desc": "Fast HomeKit Secure Video & camera bridge (~150 MB RAM)",
+        "profile": "npm",
+        "name": "Nginx Proxy Manager",
+        "category": "Networking & Remote Access",
+        "desc": "Reverse proxy for friendly *.home.lan domains & SSL (~120 MB RAM)",
         "ram": "light",
-        "direct_url": "https://{host_ip}:10443",
-        "proxy": ("scrypted", "http", "scrypted", 11080),
-        "url": "https://www.scrypted.app/",
+        "ram_mb": 120,
+        "containers": 1,
+        "direct_url": "http://{host_ip}:81",
+        "proxy": ("proxy", "http", "nginx-proxy-manager", 81),
+        "auth_simple": "Admin login (auto-wired by setup.py)",
+        "url": "https://nginxproxymanager.com/",
     },
     {
-        "profile": "immich",
-        "name": "Immich Photos",
-        "desc": "Google Photos replacement (4 containers, ~1.5-2 GB RAM)",
-        "ram": "heavy",
-        "direct_url": "http://{host_ip}:2283",
-        "proxy": ("photos", "http", "immich-server", 2283),
-        "url": "https://immich.app/",
+        "profile": "tailscale",
+        "name": "Tailscale",
+        "category": "Networking & Remote Access",
+        "desc": "Private WireGuard mesh VPN & subnet router, zero port forwarding (~60 MB RAM)",
+        "ram": "light",
+        "ram_mb": 60,
+        "containers": 1,
+        "direct_url": "",
+        "proxy": None,
+        "auth_simple": "Tailscale account sign-in",
+        "url": "https://tailscale.com/",
     },
     {
-        "profile": "frigate",
-        "name": "Frigate NVR (+ Mosquitto)",
-        "desc": "Local AI camera NVR (~500 MB-1.5 GB RAM; best w/ iGPU/Coral)",
-        "ram": "heavy",
-        "direct_url": "https://{host_ip}:8971",
-        "proxy": ("cameras", "https", "frigate", 8971),
-        "url": "https://frigate.video/",
+        "profile": "rustdesk",
+        "name": "RustDesk Server (hbbs + hbbr)",
+        "category": "Networking & Remote Access",
+        "desc": "Private key-encrypted remote desktop ID & relay server (~40 MB RAM)",
+        "ram": "light",
+        "ram_mb": 40,
+        "containers": 2,
+        "direct_url": "",
+        "proxy": None,
+        "auth_simple": "Ed25519 key-only (-k _)",
+        "url": "https://rustdesk.com/",
+    },
+    # Dashboard & Infrastructure
+    {
+        "profile": "homepage",
+        "name": "Homepage",
+        "category": "Dashboard & Infrastructure",
+        "desc": "Unified startpage dashboard with live container stats & widgets (~90 MB RAM)",
+        "ram": "light",
+        "ram_mb": 90,
+        "containers": 1,
+        "direct_url": "http://{host_ip}:3000",
+        "proxy": ("home", "http", "homepage", 3000),
+        "auth_simple": "No login",
+        "url": "https://gethomepage.dev/",
+    },
+    {
+        "profile": "portainer",
+        "name": "Portainer CE",
+        "category": "Dashboard & Infrastructure",
+        "desc": "Visual Docker container, log, volume & stack manager (~70 MB RAM)",
+        "ram": "light",
+        "ram_mb": 70,
+        "containers": 1,
+        "direct_url": "https://{host_ip}:9443",
+        "proxy": ("portainer", "http", "portainer", 9000),
+        "auth_simple": "Admin login required (Docker root UI)",
+        "url": "https://www.portainer.io/",
+    },
+    {
+        "profile": "uptime-kuma",
+        "name": "Uptime Kuma v2",
+        "category": "Dashboard & Infrastructure",
+        "desc": "Service uptime monitor, status pages & alerts (~110 MB RAM)",
+        "ram": "light",
+        "ram_mb": 110,
+        "containers": 1,
+        "direct_url": "http://{host_ip}:3001",
+        "proxy": ("uptime", "http", "uptime-kuma", 3001),
+        "auth_simple": "1-click 'Disable Auth' in UI Settings",
+        "url": "https://uptime.kuma.pet/",
+    },
+    {
+        "profile": "beszel",
+        "name": "Beszel (Hub + Agent)",
+        "category": "Dashboard & Infrastructure",
+        "desc": "Lightweight host CPU, RAM, disk & temperature telemetry (~60 MB RAM)",
+        "ram": "light",
+        "ram_mb": 60,
+        "containers": 2,
+        "direct_url": "http://{host_ip}:8090",
+        "proxy": ("metrics", "http", "beszel", 8090),
+        "auth_simple": "Account required by app",
+        "url": "https://beszel.dev/",
+    },
+    {
+        "profile": "dozzle",
+        "name": "Dozzle",
+        "category": "Dashboard & Infrastructure",
+        "desc": "Instant real-time browser log viewer for Docker containers (~20 MB RAM)",
+        "ram": "light",
+        "ram_mb": 20,
+        "containers": 1,
+        "direct_url": "http://{host_ip}:8888",
+        "proxy": ("logs", "http", "dozzle", 8080),
+        "auth_simple": "No login in simple mode",
+        "url": "https://dozzle.dev/",
+    },
+    {
+        "profile": "diun",
+        "name": "Diun",
+        "category": "Dashboard & Infrastructure",
+        "desc": "Daily background Docker image update notifier (~25 MB RAM)",
+        "ram": "light",
+        "ram_mb": 25,
+        "containers": 1,
+        "direct_url": "",
+        "proxy": None,
+        "auth_simple": "Background daemon (no UI)",
+        "url": "https://crazymax.dev/diun/",
     },
 ]
+
+# Backwards-compatible alias
+OPTIONAL_APPS = APP_CATALOG
+
+APP_BY_PROFILE = {app["profile"]: app for app in APP_CATALOG}
+
+APP_PRESETS: dict[str, list[str]] = {
+    "starter": ["homepage", "homeassistant", "pihole", "npm", "tailscale", "portainer"],
+    "media": [
+        "homepage",
+        "homeassistant",
+        "jellyfin",
+        "iptv",
+        "filebrowser",
+        "stirling-pdf",
+        "pihole",
+        "npm",
+        "tailscale",
+        "portainer",
+    ],
+    "classic": [
+        "homepage",
+        "homeassistant",
+        "jellyfin",
+        "iptv",
+        "filebrowser",
+        "stirling-pdf",
+        "pihole",
+        "npm",
+        "tailscale",
+        "rustdesk",
+        "portainer",
+        "uptime-kuma",
+        "beszel",
+        "dozzle",
+        "diun",
+    ],
+    "all": [app["profile"] for app in APP_CATALOG],
+    "none": [],
+}
+
+SOCKET_PROXY_CONSUMERS = {"homepage", "uptime-kuma", "beszel", "dozzle", "diun"}
+MEDIA_CONSUMERS = {"jellyfin", "filebrowser", "audiobookshelf"}
 
 
 # -----------------------------------------------------------------------------
@@ -378,10 +669,13 @@ TZ={g("TZ", "America/Chicago")}
 HOST_IP={g("HOST_IP", "127.0.0.1")}
 
 # Local domain suffix used by Pi-hole DNS & Nginx Proxy Manager
-# Core:     home, ha, jellyfin, iptv, pihole, uptime, portainer, proxy,
-#           rustdesk, metrics, logs, files, pdf
-# Optional: photos, vault, recipes, docs, zigbee, cameras, scrypted, books, requests
 LOCAL_DOMAIN={g("LOCAL_DOMAIN", "home.lan")}
+
+# Access & Login Mode ("simple" = internal-only minimal logins; "hardened" = logins everywhere)
+AUTH_MODE={g("AUTH_MODE", "simple")}
+
+# Selected Apps (EVERY app is bespoke via Docker Compose profiles — run `python3 setup.py --apps`)
+COMPOSE_PROFILES={g("COMPOSE_PROFILES", "")}
 
 # Home Assistant Networking ("host" on Linux enables mDNS/SSDP/Matter/HomeKit/Sonos/Cast
 # LAN discovery; "bridge" is used on macOS/Windows Docker Desktop).
@@ -402,7 +696,7 @@ PIHOLE_DNSSEC={g("PIHOLE_DNSSEC", "true")}
 NPM_EMAIL={g("NPM_EMAIL", "admin@example.com")}
 NPM_PASSWORD={g("NPM_PASSWORD", "changeme")}
 
-# Host folder containing your Movies/TV library for Jellyfin.
+# Host folder containing your Movies/TV library for Jellyfin / FileBrowser / Audiobookshelf.
 MEDIA_PATH={g("MEDIA_PATH", "./media")}
 
 # Allowed host headers for Homepage dashboard ("*" works with any LAN IP & proxy domain).
@@ -423,23 +717,30 @@ TS_EXTRA_ARGS={g("TS_EXTRA_ARGS", "")}
 RUSTDESK_RELAY_HOST={g("RUSTDESK_RELAY_HOST", "")}
 
 # -----------------------------------------------------------------------------
-# Beszel Agent, Dozzle Log Viewer Auth & Diun Update Notifier
+# Auth-Mode Controlled App Flags (managed automatically from AUTH_MODE)
+# -----------------------------------------------------------------------------
+DOZZLE_AUTH_PROVIDER={g("DOZZLE_AUTH_PROVIDER", "none")}
+DOZZLE_BIND_IP={g("DOZZLE_BIND_IP", "0.0.0.0")}
+DOZZLE_PASSWORD={g("DOZZLE_PASSWORD", "")}
+FILEBROWSER_NOAUTH={g("FILEBROWSER_NOAUTH", "true")}
+STIRLING_ENABLE_SECURITY={g("STIRLING_ENABLE_SECURITY", "false")}
+PAPERLESS_AUTO_LOGIN_USERNAME={g("PAPERLESS_AUTO_LOGIN_USERNAME", "admin")}
+FRIGATE_HTTP_BIND_IP={g("FRIGATE_HTTP_BIND_IP", "0.0.0.0")}
+ZIGBEE_AUTH_TOKEN={g("ZIGBEE_AUTH_TOKEN", "")}
+
+# -----------------------------------------------------------------------------
+# Beszel Agent & Diun Update Notifier
 # -----------------------------------------------------------------------------
 BESZEL_KEY={g("BESZEL_KEY", "")}
 BESZEL_TOKEN={g("BESZEL_TOKEN", "")}
-DOZZLE_AUTH_PROVIDER={g("DOZZLE_AUTH_PROVIDER", "none")}
-DOZZLE_BIND_IP={g("DOZZLE_BIND_IP", "127.0.0.1")}
-DOZZLE_PASSWORD={g("DOZZLE_PASSWORD", "")}
 DIUN_SCHEDULE={g("DIUN_SCHEDULE", "0 8 * * *")}
 DIUN_DISCORD_WEBHOOK={g("DIUN_DISCORD_WEBHOOK", "")}
 DIUN_NTFY_ENDPOINT={g("DIUN_NTFY_ENDPOINT", "https://ntfy.sh")}
 DIUN_NTFY_TOPIC={g("DIUN_NTFY_TOPIC", "")}
 
 # -----------------------------------------------------------------------------
-# Optional Add-On Apps (Docker Compose Profiles — OFF by default!)
-# Toggle interactively anytime with `python3 setup.py --apps`.
+# App-Specific Settings
 # -----------------------------------------------------------------------------
-COMPOSE_PROFILES={g("COMPOSE_PROFILES", "")}
 IMMICH_VERSION={g("IMMICH_VERSION", "release")}
 IMMICH_DB_PASSWORD={g("IMMICH_DB_PASSWORD", "changeme-immich-db")}
 IMMICH_UPLOAD_PATH={g("IMMICH_UPLOAD_PATH", "./data/immich/library")}
@@ -448,7 +749,6 @@ PAPERLESS_SECRET_KEY={g("PAPERLESS_SECRET_KEY", "changeme-paperless-secret-key")
 PAPERLESS_ADMIN_USER={g("PAPERLESS_ADMIN_USER", "admin")}
 PAPERLESS_ADMIN_PASSWORD={g("PAPERLESS_ADMIN_PASSWORD", "changeme-paperless")}
 ZIGBEE_DEVICE={g("ZIGBEE_DEVICE", "/dev/ttyACM0")}
-ZIGBEE_AUTH_TOKEN={g("ZIGBEE_AUTH_TOKEN", "")}
 
 # -----------------------------------------------------------------------------
 # Optional: Live Homepage API Widgets (uncomment matching labels in docker-compose.yml)
@@ -643,7 +943,7 @@ def generate_password(length: int = 24) -> str:
 
 
 def parse_profiles(raw: str) -> list[str]:
-    valid = {app["profile"] for app in OPTIONAL_APPS}
+    valid = {app["profile"] for app in APP_CATALOG}
     ordered: list[str] = []
     for item in raw.split(","):
         p = item.strip().lower()
@@ -652,30 +952,71 @@ def parse_profiles(raw: str) -> list[str]:
     return ordered
 
 
-def ensure_optional_secrets(values: dict[str, str], enabled: list[str]) -> list[str]:
-    """Auto-generate secure random secrets for newly enabled optional profiles if still defaults."""
+def estimate_ram_mb(profiles: list[str]) -> int:
+    total = sum(APP_BY_PROFILE[p]["ram_mb"] for p in profiles if p in APP_BY_PROFILE)
+    if SOCKET_PROXY_CONSUMERS.intersection(profiles):
+        total += 15  # docker-socket-proxy
+    return total
+
+
+def apply_auth_mode_env(auth_mode: str, values: dict[str, str], enabled: list[str]) -> list[str]:
+    """Configure simple (internal-only, minimal logins) vs hardened (logins everywhere) flags."""
+    mode = "hardened" if str(auth_mode).strip().lower() == "hardened" else "simple"
+    values["AUTH_MODE"] = mode
     notes: list[str] = []
+
+    # Backend database/signing secrets are always auto-generated silently so containers boot cleanly
     if "immich" in enabled and values.get("IMMICH_DB_PASSWORD", "") in ("", "changeme-immich-db"):
         values["IMMICH_DB_PASSWORD"] = generate_password(24)
-        notes.append("Generated random IMMICH_DB_PASSWORD in .env")
+        notes.append("Auto-generated internal IMMICH_DB_PASSWORD in .env")
     if "paperless" in enabled:
         if values.get("PAPERLESS_SECRET_KEY", "") in ("", "changeme-paperless-secret-key"):
             values["PAPERLESS_SECRET_KEY"] = generate_password(40)
-            notes.append("Generated random PAPERLESS_SECRET_KEY in .env")
+            notes.append("Auto-generated internal PAPERLESS_SECRET_KEY in .env")
         if values.get("PAPERLESS_ADMIN_PASSWORD", "") in ("", "changeme-paperless"):
             pw = generate_password(18)
             values["PAPERLESS_ADMIN_PASSWORD"] = pw
-            notes.append(f"Generated Paperless-ngx login -> admin / {pw}")
-    if "zigbee" in enabled and not values.get("ZIGBEE_AUTH_TOKEN", "").strip():
-        tok = generate_password(24)
-        values["ZIGBEE_AUTH_TOKEN"] = tok
-        notes.append("Generated random ZIGBEE_AUTH_TOKEN in .env (protects Zigbee2MQTT UI)")
+            if mode == "hardened":
+                notes.append(f"Generated Paperless-ngx login -> admin / {pw}")
+
+    if mode == "simple":
+        values["FILEBROWSER_NOAUTH"] = "true"
+        values["STIRLING_ENABLE_SECURITY"] = "false"
+        values["PAPERLESS_AUTO_LOGIN_USERNAME"] = values.get("PAPERLESS_ADMIN_USER", "admin") or "admin"
+        values["FRIGATE_HTTP_BIND_IP"] = "0.0.0.0"
+        values["DOZZLE_AUTH_PROVIDER"] = "none"
+        values["DOZZLE_BIND_IP"] = "0.0.0.0"
+        values["ZIGBEE_AUTH_TOKEN"] = ""
+    else:
+        values["FILEBROWSER_NOAUTH"] = "false"
+        values["STIRLING_ENABLE_SECURITY"] = "true"
+        values["PAPERLESS_AUTO_LOGIN_USERNAME"] = ""
+        values["FRIGATE_HTTP_BIND_IP"] = "127.0.0.1"
+        if "zigbee" in enabled and not values.get("ZIGBEE_AUTH_TOKEN", "").strip():
+            values["ZIGBEE_AUTH_TOKEN"] = generate_password(24)
+            notes.append("Generated random ZIGBEE_AUTH_TOKEN in .env (protects Zigbee2MQTT UI)")
+        if "dozzle" not in enabled:
+            values["DOZZLE_AUTH_PROVIDER"] = "none"
+            values["DOZZLE_BIND_IP"] = "127.0.0.1"
+
     return notes
 
 
-def ensure_dozzle_auth(values: dict[str, str]) -> list[str]:
-    """Provision bcrypt-hashed data/dozzle/users.yml so Dozzle requires login before LAN exposure."""
+def ensure_optional_secrets(values: dict[str, str], enabled: list[str]) -> list[str]:
+    """Backwards-compatible wrapper that applies AUTH_MODE flags & required secrets."""
+    return apply_auth_mode_env(values.get("AUTH_MODE", "simple"), values, enabled)
+
+
+def ensure_dozzle_auth(values: dict[str, str], enabled_profiles: list[str] | None = None) -> list[str]:
+    """In hardened mode with Dozzle enabled, provision bcrypt data/dozzle/users.yml."""
     notes: list[str] = []
+    if enabled_profiles is not None and "dozzle" not in enabled_profiles:
+        return notes
+    if values.get("AUTH_MODE", "simple").strip().lower() != "hardened":
+        values["DOZZLE_AUTH_PROVIDER"] = "none"
+        values["DOZZLE_BIND_IP"] = "0.0.0.0"
+        return notes
+
     dozzle_dir = STACK_DIR / "data" / "dozzle"
     users_file = dozzle_dir / "users.yml"
 
@@ -736,51 +1077,102 @@ def ensure_dozzle_auth(values: dict[str, str]) -> list[str]:
     except (OSError, subprocess.SubprocessError):
         pass
 
-    # Fail closed: keep Dozzle strictly loopback-only if auth could not be provisioned
+    # Fail closed in hardened mode: keep Dozzle strictly loopback-only if auth could not be provisioned
     values["DOZZLE_AUTH_PROVIDER"] = "none"
     values["DOZZLE_BIND_IP"] = "127.0.0.1"
     notes.append("Dozzle auth not provisioned yet; kept Dozzle loopback-only (127.0.0.1:8888)")
     return notes
 
 
-def prompt_optional_profiles(current_profiles: list[str]) -> list[str]:
-    selected = set(current_profiles)
+def _walkthrough_each_app(current_profiles: list[str]) -> list[str]:
+    """Ask yes/no for every single app individually, grouped by category."""
+    current_set = set(current_profiles)
+    chosen: set[str] = set()
     print(
         dim(
-            "  Core 17 containers always start automatically. Optional apps below start ONLY\n"
-            "  if enabled here (0 MB RAM when OFF). Once enabled, you can also stop/start\n"
-            "  any container with one click in Portainer."
+            "\n  Going through each app one by one (press Enter to keep default [Y/n] or [y/N]).\n"
+            "  Nothing is installed unless you choose Yes! Shared helpers (Mosquitto / Socket Proxy)\n"
+            "  are added automatically only when an app you choose needs them."
         )
     )
-    while True:
-        print("")
-        for idx, app in enumerate(OPTIONAL_APPS, start=1):
-            is_on = app["profile"] in selected
-            status = green("[ON] ") if is_on else dim("[OFF]")
+    for cat in APP_CATEGORIES:
+        cat_apps = [a for a in APP_CATALOG if a["category"] == cat]
+        print(f"\n  {cyan(f'=== {cat} ===')}")
+        for app in cat_apps:
+            default_yes = app["profile"] in current_set
             tag = yellow(" (heavy)") if app["ram"] == "heavy" else ""
-            print(f"  {bold(str(idx))}. {status} {bold(app['name'])}{tag} — {dim(app['desc'])}")
+            hint = f"{app['desc']}  |  Simple mode: {app['auth_simple']}"
+            if prompt_yes_no(f"Install {app['name']}{tag}?", default=default_yes, hint=hint):
+                chosen.add(app["profile"])
+    return [a["profile"] for a in APP_CATALOG if a["profile"] in chosen]
 
-        print(dim("\n  Enter numbers to toggle (e.g. '1 2 4'), 'all', 'none', or press Enter to continue."))
-        raw = input(f"  {bold('Toggle optional apps')}: ").strip().lower()
+
+def prompt_app_selection(current_profiles: list[str], ask_mode_choice: bool = True) -> list[str]:
+    """Bespoke per-app selector supporting one-by-one walkthrough OR fast toggle checklist."""
+    selected = set(current_profiles)
+
+    if ask_mode_choice:
+        print(
+            dim(
+                "  Every single app is optional (0 MB RAM until selected). Choose how you want to pick:\n"
+                "    1. Ask me about each app one-by-one (fully bespoke Y/n walkthrough)  [Recommended]\n"
+                "    2. Interactive checklist (toggle by number or start from a preset)"
+            )
+        )
+        mode_raw = input(f"  {bold('Selection style')} [1]: ").strip().lower()
+        if mode_raw in ("", "1", "walk", "each", "bespoke"):
+            ordered = _walkthrough_each_app(current_profiles)
+            if {"immich", "frigate"}.issubset(set(ordered)):
+                print(
+                    yellow(
+                        "\n  Heads up: Running both Immich (ML) and Frigate (AI NVR) together can push an 8 GB RAM NUC."
+                    )
+                )
+            return ordered
+
+    while True:
+        ram_gb = estimate_ram_mb(list(selected)) / 1024.0
+        print(f"\n  {bold('Selected:')} {len(selected)}/{len(APP_CATALOG)} apps  |  {bold('Est. idle RAM:')} ~{ram_gb:.2f} GB")
+        idx = 1
+        index_map: dict[int, str] = {}
+        for cat in APP_CATEGORIES:
+            print(f"\n  {cyan(cat)}")
+            for app in APP_CATALOG:
+                if app["category"] != cat:
+                    continue
+                index_map[idx] = app["profile"]
+                is_on = app["profile"] in selected
+                status = green("[ON] ") if is_on else dim("[OFF]")
+                tag = yellow(" (heavy)") if app["ram"] == "heavy" else ""
+                print(f"  {bold(f'{idx:>2}')}. {status} {bold(app['name'])}{tag} — {dim(app['desc'])}")
+                idx += 1
+
+        print(
+            dim(
+                "\n  Commands: numbers to toggle (e.g. '1 5 15 16'), 'walk' (ask each app Y/n),\n"
+                "            presets: 'starter', 'media', 'classic', 'all', 'none' | Enter when done."
+            )
+        )
+        raw = input(f"  {bold('Toggle apps')}: ").strip().lower()
         if not raw:
             break
-        if raw == "all":
-            selected = {app["profile"] for app in OPTIONAL_APPS}
+        if raw == "walk":
+            selected = set(_walkthrough_each_app([a["profile"] for a in APP_CATALOG if a["profile"] in selected]))
             continue
-        if raw == "none":
-            selected.clear()
+        if raw in APP_PRESETS:
+            selected = set(APP_PRESETS[raw])
             continue
 
         tokens = re.split(r"[\s,]+", raw)
         invalid = []
         for tok in tokens:
-            if tok.isdigit() and 1 <= int(tok) <= len(OPTIONAL_APPS):
-                prof = OPTIONAL_APPS[int(tok) - 1]["profile"]
+            if tok.isdigit() and int(tok) in index_map:
+                prof = index_map[int(tok)]
                 if prof in selected:
                     selected.remove(prof)
                 else:
                     selected.add(prof)
-            elif tok in {app["profile"] for app in OPTIONAL_APPS}:
+            elif tok in APP_BY_PROFILE:
                 if tok in selected:
                     selected.remove(tok)
                 else:
@@ -790,7 +1182,7 @@ def prompt_optional_profiles(current_profiles: list[str]) -> list[str]:
         if invalid:
             print(yellow(f"  Ignored unrecognized entries: {', '.join(invalid)}"))
 
-    ordered = [app["profile"] for app in OPTIONAL_APPS if app["profile"] in selected]
+    ordered = [app["profile"] for app in APP_CATALOG if app["profile"] in selected]
     if {"immich", "frigate"}.issubset(selected):
         print(
             yellow(
@@ -801,6 +1193,11 @@ def prompt_optional_profiles(current_profiles: list[str]) -> list[str]:
     return ordered
 
 
+def prompt_optional_profiles(current_profiles: list[str]) -> list[str]:
+    """Backwards-compatible alias for prompt_app_selection."""
+    return prompt_app_selection(current_profiles, ask_mode_choice=False)
+
+
 def wire_nginx_proxy_manager(
     npm_url: str,
     email: str,
@@ -808,7 +1205,13 @@ def wire_nginx_proxy_manager(
     domain: str,
     enabled_profiles: list[str] | None = None,
     ha_upstream_host: str = "homeassistant",
+    auth_mode: str = "simple",
 ) -> bool:
+    enabled_set = set(enabled_profiles or [])
+    if "npm" not in enabled_set:
+        print(dim("\n==> Skipping Nginx Proxy Manager wiring ('npm' is not enabled in COMPOSE_PROFILES)."))
+        return True
+
     print(f"\n==> Waiting for Nginx Proxy Manager API ({npm_url}) to come online...")
     ready = False
     for _ in range(45):
@@ -869,27 +1272,21 @@ def wire_nginx_proxy_manager(
             existing_by_domain[d.lower()] = host
 
     ha_fwd_host = (ha_upstream_host or "homeassistant").strip() or "homeassistant"
-    routes = [
-        (f"home.{domain}", "http", "homepage", 3000),
-        (f"ha.{domain}", "http", ha_fwd_host, 8123),
-        (f"jellyfin.{domain}", "http", "jellyfin", 8096),
-        (f"iptv.{domain}", "http", "iptv", 8080),
-        (f"pihole.{domain}", "http", "pihole", 80),
-        (f"uptime.{domain}", "http", "uptime-kuma", 3001),
-        (f"portainer.{domain}", "http", "portainer", 9000),
-        (f"proxy.{domain}", "http", "nginx-proxy-manager", 81),
-        (f"metrics.{domain}", "http", "beszel", 8090),
-        (f"logs.{domain}", "http", "dozzle", 8080),
-        (f"files.{domain}", "http", "filebrowser", 80),
-        (f"pdf.{domain}", "http", "stirling-pdf", 8080),
-    ]
-    enabled_set = set(enabled_profiles or [])
-    for app in OPTIONAL_APPS:
-        if app["profile"] in enabled_set:
-            sub, scheme, fwd_host, fwd_port = app["proxy"]
-            routes.append((f"{sub}.{domain}", scheme, fwd_host, fwd_port))
+    is_hardened = str(auth_mode).strip().lower() == "hardened"
+    routes: list[tuple[str, str, str, int]] = []
+    for app in APP_CATALOG:
+        prof = app["profile"]
+        if prof not in enabled_set:
+            continue
+        proxy_spec = app.get("proxy_hardened") if (is_hardened and app.get("proxy_hardened")) else app.get("proxy")
+        if not proxy_spec:
+            continue
+        sub, scheme, fwd_host, fwd_port = proxy_spec
+        if prof == "homeassistant":
+            fwd_host = ha_fwd_host
+        routes.append((f"{sub}.{domain}", scheme, fwd_host, fwd_port))
 
-    print(f"==> Wiring reverse proxy hosts for *.{domain} (WebSockets enabled)...")
+    print(f"==> Wiring {len(routes)} reverse proxy host(s) for *.{domain} (WebSockets enabled)...")
     for fqdn, scheme, forward_host, forward_port in routes:
         existing_host = existing_by_domain.get(fqdn.lower())
         if existing_host is not None:
@@ -1039,111 +1436,114 @@ def get_filebrowser_initial_password() -> str:
 def print_connection_summary(env: dict[str, str]) -> None:
     host_ip = env.get("HOST_IP") or "127.0.0.1"
     domain = env.get("LOCAL_DOMAIN") or "home.lan"
-    ts_routes = env.get("TS_ROUTES") or DOCKER_SUBNET
-    ts_extra = env.get("TS_EXTRA_ARGS") or ""
-    rd_relay = env.get("RUSTDESK_RELAY_HOST") or host_ip
-
-    rd_key = read_rustdesk_pubkey(wait_seconds=6)
-    ts_ip, ts_login_url = get_tailscale_status()
-    fb_pw = get_filebrowser_initial_password()
-
-    banner("Smart Home Box — Connected & Ready!")
-
-    print(bold("\nDirect URLs (work immediately):"))
-    print(f"  Homepage Dashboard  : http://{host_ip}:3000")
-    print(f"  Home Assistant      : http://{host_ip}:8123")
-    print(f"  Jellyfin            : http://{host_ip}:8096")
-    print(f"  Rebel IPTV          : http://{host_ip}:8080")
-    print(f"  FileBrowser         : http://{host_ip}:8085")
-    print(f"  Stirling-PDF        : http://{host_ip}:8086")
-    print(f"  Beszel Metrics      : http://{host_ip}:8090")
-    print(f"  Dozzle Logs         : http://{host_ip}:8888")
-    print(f"  Portainer           : https://{host_ip}:9443")
-    print(f"  Nginx Proxy Manager : http://{host_ip}:81")
-    print(f"  Uptime Kuma         : http://{host_ip}:3001")
-    print(f"  Pi-hole Admin       : http://{host_ip}:8053/admin")
-
-    print(bold(f"\nReverse-Proxy URLs (with Pi-hole DNS at {host_ip} or {PIHOLE_STATIC_IP}):"))
-    print(f"  Homepage            : http://home.{domain}")
-    print(f"  Home Assistant      : http://ha.{domain}")
-    print(f"  Jellyfin            : http://jellyfin.{domain}")
-    print(f"  Rebel IPTV          : http://iptv.{domain}")
-    print(f"  FileBrowser         : http://files.{domain}")
-    print(f"  Stirling-PDF        : http://pdf.{domain}")
-    print(f"  Beszel Metrics      : http://metrics.{domain}")
-    print(f"  Dozzle Logs         : http://logs.{domain}")
-    print(f"  Portainer           : http://portainer.{domain}")
-    print(f"  Nginx Proxy Manager : http://proxy.{domain}")
-    print(f"  Uptime Kuma         : http://uptime.{domain}")
-    print(f"  Pi-hole Admin       : http://pihole.{domain}/admin")
-
-    print(bold("\nTailscale (Mesh VPN & Subnet Router):"))
-    if ts_ip:
-        print(f"  Tailscale IPv4      : {green(ts_ip)}")
-    elif ts_login_url:
-        print(f"  Login Required      : {yellow(ts_login_url)}")
-    else:
-        print(f"  Status              : {yellow('Not authenticated yet — run: docker logs tailscale')}")
-    print(f"  Advertised Routes   : {ts_routes}")
-    if "--advertise-exit-node" in ts_extra:
-        print("  Exit Node           : Advertised (approve in Tailscale Admin Console)")
-    print("  Next Step           : Approve routes at https://login.tailscale.com/admin/machines")
-    print(f"  Pi-hole Split DNS   : Point Tailscale DNS to {host_ip} (or {PIHOLE_STATIC_IP})")
-
-    print(bold("\nRustDesk Server (Private Encrypted-Only — LAN & Tailscale):"))
-    print(f"  ID / Relay Server   : {rd_relay}  (or rustdesk.{domain} / {RUSTDESK_HBBS_STATIC_IP})")
-    if rd_key:
-        print(f"  Public Key          : {green(rd_key)}")
-    else:
-        print(f"  Public Key          : {yellow('Pending — check data/rustdesk/id_ed25519.pub')}")
-
-    if fb_pw:
-        print(bold("\nFileBrowser First-Boot Login:"))
-        print(f"  Username / Password : admin / {green(fb_pw)}  (change in FileBrowser -> Settings)")
-
-    if env.get("DOZZLE_AUTH_PROVIDER") == "simple" and env.get("DOZZLE_PASSWORD"):
-        print(bold("\nDozzle Log Viewer Login (bcrypt auth enabled):"))
-        print(f"  Username / Password : admin / {green(env['DOZZLE_PASSWORD'])}  (stored in data/dozzle/users.yml)")
-    elif env.get("DOZZLE_AUTH_PROVIDER", "none") != "simple":
-        print(bold("\nDozzle Log Viewer:"))
-        print("  Access              : Loopback-only (127.0.0.1:8888) until auth is enabled")
-
+    auth_mode = (env.get("AUTH_MODE") or "simple").strip().lower()
+    is_hardened = auth_mode == "hardened"
     enabled_profiles = parse_profiles(env.get("COMPOSE_PROFILES", ""))
-    if "zigbee" in enabled_profiles and env.get("ZIGBEE_AUTH_TOKEN"):
+    enabled_set = set(enabled_profiles)
+    has_npm = "npm" in enabled_set
+
+    banner("Smart Home Box — Bespoke Stack Ready!")
+    print(f"  Enabled Apps        : {len(enabled_profiles)} selected  |  Access Mode: {bold(auth_mode)}")
+
+    if not enabled_profiles:
+        print(yellow("\n  No apps are currently selected. Run `python3 setup.py --apps` to pick your stack.\n"))
+        return
+
+    print(bold("\nYour Enabled Services:"))
+    for app in APP_CATALOG:
+        prof = app["profile"]
+        if prof not in enabled_set:
+            continue
+        direct_tpl = app.get("direct_url_hardened") if (is_hardened and app.get("direct_url_hardened")) else app.get("direct_url", "")
+        direct = direct_tpl.format(host_ip=host_ip) if direct_tpl else "(background / client app)"
+        proxy_spec = app.get("proxy_hardened") if (is_hardened and app.get("proxy_hardened")) else app.get("proxy")
+        proxy_str = f"  |  http://{proxy_spec[0]}.{domain}" if (has_npm and proxy_spec) else ""
+        print(f"  {app['name']:<28}: {direct:<28}{proxy_str}")
+
+    if "tailscale" in enabled_set:
+        ts_routes = env.get("TS_ROUTES") or DOCKER_SUBNET
+        ts_extra = env.get("TS_EXTRA_ARGS") or ""
+        ts_ip, ts_login_url = get_tailscale_status()
+        print(bold("\nTailscale (Mesh VPN & Subnet Router):"))
+        if ts_ip:
+            print(f"  Tailscale IPv4      : {green(ts_ip)}")
+        elif ts_login_url:
+            print(f"  Login Required      : {yellow(ts_login_url)}")
+        else:
+            print(f"  Status              : {yellow('Not authenticated yet — run: docker logs tailscale')}")
+        print(f"  Advertised Routes   : {ts_routes}")
+        if "--advertise-exit-node" in ts_extra:
+            print("  Exit Node           : Advertised (approve in Tailscale Admin Console)")
+        print("  Next Step           : Approve routes at https://login.tailscale.com/admin/machines")
+        if "pihole" in enabled_set:
+            print(f"  Pi-hole Split DNS   : Point Tailscale DNS to {host_ip} (or {PIHOLE_STATIC_IP})")
+
+    if "rustdesk" in enabled_set:
+        rd_relay = env.get("RUSTDESK_RELAY_HOST") or host_ip
+        rd_key = read_rustdesk_pubkey(wait_seconds=6)
+        print(bold("\nRustDesk Server (Private Encrypted-Only — LAN & Tailscale):"))
+        print(f"  ID / Relay Server   : {rd_relay}  (or rustdesk.{domain} / {RUSTDESK_HBBS_STATIC_IP})")
+        if rd_key:
+            print(f"  Public Key          : {green(rd_key)}")
+        else:
+            print(f"  Public Key          : {yellow('Pending — check data/rustdesk/id_ed25519.pub')}")
+
+    if "filebrowser" in enabled_set:
+        if env.get("FILEBROWSER_NOAUTH", "false").lower() == "true":
+            print(bold("\nFileBrowser:"))
+            print(f"  Access              : {green('No login (internal-only simple mode)')}")
+        else:
+            fb_pw = get_filebrowser_initial_password()
+            if fb_pw:
+                print(bold("\nFileBrowser First-Boot Login:"))
+                print(f"  Username / Password : admin / {green(fb_pw)}  (change in FileBrowser -> Settings)")
+
+    if "dozzle" in enabled_set:
+        if not is_hardened:
+            print(bold("\nDozzle Log Viewer:"))
+            print(f"  Access              : {green('No login (internal-only simple mode)')}")
+        elif env.get("DOZZLE_AUTH_PROVIDER") == "simple" and env.get("DOZZLE_PASSWORD"):
+            print(bold("\nDozzle Log Viewer Login (bcrypt auth enabled):"))
+            print(f"  Username / Password : admin / {green(env['DOZZLE_PASSWORD'])}  (stored in data/dozzle/users.yml)")
+        else:
+            print(bold("\nDozzle Log Viewer:"))
+            print("  Access              : Loopback-only (127.0.0.1:8888) until auth is enabled")
+
+    if "zigbee" in enabled_set and is_hardened and env.get("ZIGBEE_AUTH_TOKEN"):
         print(bold("\nZigbee2MQTT Frontend Auth Token:"))
         print(f"  Token               : {green(env['ZIGBEE_AUTH_TOKEN'])}")
-    if enabled_profiles:
-        print(bold("\nEnabled Optional Add-On Apps:"))
-        for app in OPTIONAL_APPS:
-            if app["profile"] in enabled_profiles:
-                direct = app["direct_url"].format(host_ip=host_ip)
-                sub = app["proxy"][0]
-                print(f"  {app['name']:<23}: {direct:<28} (or http://{sub}.{domain})")
-        print(dim("  Toggle optional auto-start apps anytime: python3 setup.py --apps (or stop/start in Portainer)"))
-    else:
-        print(bold("\nOptional Add-On Apps:"))
-        print("  None enabled yet (0 MB RAM used). Enable anytime with: python3 setup.py --apps")
 
-    ha_mode = env.get("HA_NETWORK_MODE", "bridge")
-    ha_upstream = env.get("HA_UPSTREAM_HOST", "host.docker.internal" if ha_mode == "host" else "homeassistant")
-    print(bold("\nHome Assistant Networking:"))
-    if ha_mode == "host":
-        print(f"  Mode                : {green('Host Networking (network_mode: host)')} — full LAN mDNS/SSDP/Matter/HomeKit discovery")
-        print(f"  Companion Services  : Connect HA to MQTT/Frigate/Jellyfin via 127.0.0.1:<port> (e.g., 127.0.0.1:1883)")
-    else:
-        print(f"  Mode                : {yellow('Docker Bridge (smarthome)')} — add LAN devices by IP, or use Host mode on Linux")
+    if "paperless" in enabled_set:
+        print(bold("\nPaperless-ngx:"))
+        if not is_hardened:
+            print(f"  Access              : {green('Auto-login enabled as admin (no login screen)')}")
+        else:
+            print(f"  Admin Login         : admin / {green(env.get('PAPERLESS_ADMIN_PASSWORD', '(see .env)'))}")
 
-    print(bold("\nFinal 2-Minute In-App Setup:"))
-    print("  1. Jellyfin -> Live TV -> HDHomeRun: http://iptv:8080 | XMLTV: http://iptv:8080/epg.xml")
-    print("  2. Beszel (:8090) -> Add System -> Host/IP: /beszel_socket/beszel.sock")
-    print("     (paste generated KEY & TOKEN into .env and run `docker compose up -d`)")
-    print(
-        f"  3. Uptime Kuma (:3001) -> Add HTTP monitors (Home Assistant: http://{ha_upstream}:8123) "
-        "+ TCP monitors for rustdesk-hbbs:21116 & rustdesk-hbbr:21117"
-    )
-    print(f"  4. User Guide (LAN & Tailscale) -> http://{host_ip}:8123/local/user-guide.html (or http://ha.{domain}/local/user-guide.html)")
-    print(f"     Technical Reference          -> http://{host_ip}:8123/local/technical-guide.html (or {STACK_DIR / 'technical-guide.html'})")
-    print(f"     Local offline user guide     -> {STACK_DIR / 'user-guide.html'}")
+    if "homeassistant" in enabled_set:
+        ha_mode = env.get("HA_NETWORK_MODE", "bridge")
+        print(bold("\nHome Assistant Networking:"))
+        if ha_mode == "host":
+            print(f"  Mode                : {green('Host Networking (network_mode: host)')} — full LAN mDNS/SSDP/Matter/HomeKit discovery")
+            print("  Companion Services  : Connect HA to MQTT/Frigate/Jellyfin via 127.0.0.1:<port> (e.g., 127.0.0.1:1883)")
+        else:
+            print(f"  Mode                : {yellow('Docker Bridge (smarthome)')} — add LAN devices by IP, or use Host mode on Linux")
+
+    print(bold("\nQuick Next Steps:"))
+    step_n = 1
+    if {"jellyfin", "iptv"}.issubset(enabled_set):
+        print(f"  {step_n}. Jellyfin -> Live TV -> HDHomeRun: http://iptv:8080 | XMLTV: http://iptv:8080/epg.xml")
+        step_n += 1
+    if "beszel" in enabled_set:
+        print(f"  {step_n}. Beszel (:8090) -> Add System -> Host/IP: /beszel_socket/beszel.sock (paste KEY/TOKEN into .env)")
+        step_n += 1
+    if "uptime-kuma" in enabled_set and not is_hardened:
+        print(f"  {step_n}. Uptime Kuma (:3001) -> Create initial account, then Settings -> Security -> 'Disable Auth' for no-login LAN access")
+        step_n += 1
+    if "homeassistant" in enabled_set:
+        print(f"  {step_n}. Guides (LAN) -> http://{host_ip}:8123/local/user-guide.html  |  /local/technical-guide.html")
+        step_n += 1
+    print(f"  {step_n}. Change apps anytime -> python3 setup.py --apps  (or python3 setup.py --web)")
     print("")
 
 
@@ -1152,9 +1552,9 @@ def print_connection_summary(env: dict[str, str]) -> None:
 # -----------------------------------------------------------------------------
 def run_wizard(configure_only: bool = False) -> int:
     os_name = platform.system()
-    total_steps = 7 if configure_only else 8
+    total_steps = 6 if configure_only else 7
 
-    banner("Smart Home Box — Guided Setup Wizard")
+    banner("Smart Home Box — Bespoke Setup Wizard")
     print(f"  Workspace : {STACK_DIR}")
     print(f"  Host OS   : {os_name} ({platform.machine()}) | Python {platform.python_version()}")
 
@@ -1185,20 +1585,46 @@ def run_wizard(configure_only: bool = False) -> int:
             print(dim("         Start Docker with: sudo systemctl start docker"))
 
     if check_port_53_linux():
-        print(
-            f"  {yellow('[warn]')} Port 53        : systemd-resolved stub listener detected on Linux."
-        )
-        print(
-            dim(
-                "         Pi-hole needs port 53. If startup fails, set DNSStubListener=no in\n"
-                "         /etc/systemd/resolved.conf and restart systemd-resolved."
-            )
-        )
+        print(f"  {yellow('[warn]')} Port 53        : systemd-resolved stub listener detected on Linux (only matters if installing Pi-hole).")
 
     # -------------------------------------------------------------------------
-    # Step 2: Core Networking & Paths
+    # Step 2: Bespoke Per-App Selection
     # -------------------------------------------------------------------------
-    section(2, total_steps, "Core Network, Timezone & Media Path")
+    section(2, total_steps, "Choose Your Apps (100% Bespoke)")
+    current_profiles = parse_profiles(existing_env_only.get("COMPOSE_PROFILES", "") if existing_env_only else existing.get("COMPOSE_PROFILES", ""))
+    chosen_profiles = prompt_app_selection(current_profiles, ask_mode_choice=True)
+    chosen_set = set(chosen_profiles)
+    ram_est = estimate_ram_mb(chosen_profiles) / 1024.0
+    print(green(f"\n  Selected {len(chosen_profiles)} app(s) (~{ram_est:.2f} GB est. idle RAM): {', '.join(chosen_profiles) or '(none)'}"))
+
+    # -------------------------------------------------------------------------
+    # Step 3: Access & Login Style (Simple / Internal-Only vs Hardened)
+    # -------------------------------------------------------------------------
+    section(3, total_steps, "Access & Login Simplicity (Internal-Only vs Hardened)")
+    print(
+        dim(
+            "  Simple / Internal-Only (Recommended for a private home LAN with no port forwarding):\n"
+            "    - Disables optional logins wherever an app supports it:\n"
+            "      Paperless-ngx (auto-login), Stirling-PDF, FileBrowser, Dozzle, Zigbee2MQTT, Frigate (:5000)\n"
+            "    - Uptime Kuma has a 1-click 'Disable Auth' toggle in its UI Settings.\n"
+            "    - Apps that always require an account upstream (Home Assistant, Jellyfin, Portainer,\n"
+            "      Pi-hole, NPM, Beszel, Immich, Vaultwarden) still keep their required login.\n\n"
+            "  Hardened / Logins Everywhere:\n"
+            "    - Requires logins/tokens on Paperless, Stirling-PDF, FileBrowser, Dozzle (bcrypt),\n"
+            "      Zigbee2MQTT, and locks Frigate to authenticated HTTPS (:8971)."
+        )
+    )
+    default_simple = (existing_env_only.get("AUTH_MODE") or existing.get("AUTH_MODE") or "simple").lower() != "hardened"
+    want_simple = prompt_yes_no(
+        "Use Simple / Internal-Only mode (disable optional logins wherever supported)?",
+        default=default_simple,
+    )
+    auth_mode = "simple" if want_simple else "hardened"
+
+    # -------------------------------------------------------------------------
+    # Step 4: Core Network, Timezone & Selected App Paths
+    # -------------------------------------------------------------------------
+    section(4, total_steps, "Core Network, Timezone & Paths")
     detected_tz = existing.get("TZ") or detect_timezone()
     tz = prompt_text(
         "Timezone (IANA format)",
@@ -1222,156 +1648,143 @@ def run_wizard(configure_only: bool = False) -> int:
         validator=validate_ipv4,
     )
 
-    local_domain = prompt_text(
-        "Local domain suffix (LOCAL_DOMAIN)",
-        default=existing.get("LOCAL_DOMAIN", "home.lan"),
-        hint="Used by Pi-hole & Nginx Proxy Manager (creates home.<domain>, ha.<domain>, rustdesk.<domain>, etc.)",
-        validator=validate_domain,
-    )
+    local_domain = existing.get("LOCAL_DOMAIN", "home.lan")
+    if {"pihole", "npm", "rustdesk"} & chosen_set:
+        local_domain = prompt_text(
+            "Local domain suffix (LOCAL_DOMAIN)",
+            default=local_domain,
+            hint="Used by Pi-hole & Nginx Proxy Manager (creates home.<domain>, ha.<domain>, etc.)",
+            validator=validate_domain,
+        )
 
-    media_path = prompt_text(
-        "Jellyfin media folder (MEDIA_PATH)",
-        default=existing.get("MEDIA_PATH", "./media"),
-        hint="Relative (./media) or absolute path (/mnt/media, /Volumes/Media, D:\\Media)",
-    )
-    resolved_media = Path(media_path)
-    if not resolved_media.is_absolute():
-        resolved_media = STACK_DIR / resolved_media
-    if not resolved_media.exists():
-        if prompt_yes_no(f"Create missing media directory '{resolved_media}' now?", default=True):
-            resolved_media.mkdir(parents=True, exist_ok=True)
-            print(green(f"  Created {resolved_media}"))
+    media_path = existing.get("MEDIA_PATH", "./media")
+    if MEDIA_CONSUMERS & chosen_set:
+        media_path = prompt_text(
+            "Media folder for Jellyfin / FileBrowser / Audiobookshelf (MEDIA_PATH)",
+            default=media_path,
+            hint="Relative (./media) or absolute path (/mnt/media, /Volumes/Media, D:\\Media)",
+        )
+        resolved_media = Path(media_path)
+        if not resolved_media.is_absolute():
+            resolved_media = STACK_DIR / resolved_media
+        if not resolved_media.exists():
+            if prompt_yes_no(f"Create missing media directory '{resolved_media}' now?", default=True):
+                resolved_media.mkdir(parents=True, exist_ok=True)
+                print(green(f"  Created {resolved_media}"))
 
     current_ha_mode = existing_env_only.get("HA_NETWORK_MODE") or default_ha_network_mode()
-    ha_host_default = current_ha_mode.lower() == "host"
-    ha_net_hint = (
-        "Recommended on Linux: lets Home Assistant auto-discover LAN smart devices "
-        "(mDNS, SSDP/UPnP, Matter, HomeKit, Sonos, Cast, Hue, Shelly, ESPHome). "
-        "Nginx Proxy Manager & Homepage are auto-wired via host.docker.internal:8123."
-        if os_name == "Linux"
-        else "Bridge mode is recommended on macOS/Windows Docker Desktop (Docker runs in a NAT VM, "
-        "so host mode cannot see physical LAN multicast). Enable this when deploying on Linux."
-    )
-    want_ha_host = prompt_yes_no(
-        "Enable Home Assistant Host Networking (network_mode: host) for LAN device discovery?",
-        default=ha_host_default,
-        hint=ha_net_hint,
-    )
-    ha_net_env = resolve_ha_network_env("host" if want_ha_host else "bridge")
+    want_ha_host = current_ha_mode.lower() == "host"
+    if "homeassistant" in chosen_set:
+        ha_net_hint = (
+            "Recommended on Linux: lets Home Assistant auto-discover LAN smart devices "
+            "(mDNS, SSDP/UPnP, Matter, HomeKit, Sonos, Cast, Hue, Shelly, ESPHome)."
+            if os_name == "Linux"
+            else "Bridge mode is recommended on macOS/Windows Docker Desktop (Docker runs in a NAT VM)."
+        )
+        want_ha_host = prompt_yes_no(
+            "Enable Home Assistant Host Networking (network_mode: host) for LAN device discovery?",
+            default=want_ha_host,
+            hint=ha_net_hint,
+        )
+    ha_net_env = resolve_ha_network_env("host" if want_ha_host else "bridge", chosen_profiles)
 
     # -------------------------------------------------------------------------
-    # Step 3: Service Credentials
+    # Step 5: Service-Specific Settings (only for apps you selected!)
     # -------------------------------------------------------------------------
-    section(3, total_steps, "Pi-hole & Nginx Proxy Manager Credentials")
-    default_pihole_pw = existing.get("PIHOLE_PASSWORD", "changeme-pihole-password")
-    pihole_hint = (
-        "Currently set to the insecure default! Enter a strong password or type 'gen' to generate one."
-        if default_pihole_pw == "changeme-pihole-password"
-        else "Used for Pi-hole Web UI (:8053/admin) and the live Homepage Pi-hole widget."
-    )
-    pihole_pw = prompt_secret(
-        "Pi-hole admin password (PIHOLE_PASSWORD)",
-        default=default_pihole_pw,
-        hint=pihole_hint,
-        offer_generate=True,
-    )
+    section(5, total_steps, "Selected Service Settings")
+    pihole_pw = existing.get("PIHOLE_PASSWORD", "changeme-pihole-password")
+    npm_email = existing.get("NPM_EMAIL", "admin@example.com")
+    npm_pw = existing.get("NPM_PASSWORD", "changeme")
+    ts_hostname = existing.get("TS_HOSTNAME", "smart-home-box")
+    ts_authkey = existing.get("TS_AUTHKEY", "")
+    ts_routes = existing.get("TS_ROUTES", DOCKER_SUBNET)
+    ts_extra_args = existing.get("TS_EXTRA_ARGS", "")
+    want_exit_node = "--advertise-exit-node" in ts_extra_args
+    rd_relay_host = existing.get("RUSTDESK_RELAY_HOST", "")
 
-    npm_email = prompt_text(
-        "Nginx Proxy Manager admin email (NPM_EMAIL)",
-        default=existing.get("NPM_EMAIL", "admin@example.com"),
-        hint="Pick your real email — setup.py automatically rotates NPM's default login on first boot!",
-    )
-    default_npm_pw = existing.get("NPM_PASSWORD", "changeme")
-    npm_hint = (
-        "Currently 'changeme' — enter a strong password (or type 'gen') and setup.py will auto-rotate NPM on first boot!"
-        if default_npm_pw == "changeme"
-        else "Used for Nginx Proxy Manager (:81), auto-wiring, and the live Homepage NPM widget."
-    )
-    npm_pw = prompt_secret(
-        "Nginx Proxy Manager admin password (NPM_PASSWORD)",
-        default=default_npm_pw,
-        hint=npm_hint,
-        offer_generate=True,
-    )
+    asked_any = False
+    if "pihole" in chosen_set:
+        asked_any = True
+        pihole_hint = (
+            "Pi-hole requires a Web UI password. Press Enter to keep, type your own, or type 'gen' for a random one."
+            if auth_mode == "simple"
+            else "Required for Pi-hole Web UI (:8053/admin) and Homepage widget (type 'gen' for a strong random password)."
+        )
+        pihole_pw = prompt_secret(
+            "Pi-hole admin password (PIHOLE_PASSWORD)",
+            default=pihole_pw,
+            hint=pihole_hint,
+            offer_generate=True,
+        )
 
-    # -------------------------------------------------------------------------
-    # Step 4: Tailscale Remote Access
-    # -------------------------------------------------------------------------
-    section(4, total_steps, "Tailscale Mesh VPN & Subnet Router")
-    ts_hostname = prompt_text(
-        "Tailscale device name (TS_HOSTNAME)",
-        default=existing.get("TS_HOSTNAME", "smart-home-box"),
-        hint="Device name shown in your Tailscale Admin Console.",
-    )
+    if "npm" in chosen_set:
+        asked_any = True
+        npm_email = prompt_text(
+            "Nginx Proxy Manager admin email (NPM_EMAIL)",
+            default=npm_email,
+            hint="Used by NPM (:81) and auto-rotated from default admin@example.com on first boot.",
+        )
+        npm_pw = prompt_secret(
+            "Nginx Proxy Manager admin password (NPM_PASSWORD)",
+            default=npm_pw,
+            hint="Enter a password (or type 'gen' for a random one) — setup.py auto-rotates NPM on first boot.",
+            offer_generate=True,
+        )
 
-    ts_authkey = prompt_secret(
-        "Tailscale Auth Key (TS_AUTHKEY)",
-        default=existing.get("TS_AUTHKEY", ""),
-        hint=(
-            "Create a reusable key at https://login.tailscale.com/admin/settings/keys\n"
-            "  Or leave blank to sign in via an interactive browser link after startup."
-        ),
-        allow_empty=True,
-    )
+    if "tailscale" in chosen_set:
+        asked_any = True
+        ts_hostname = prompt_text(
+            "Tailscale device name (TS_HOSTNAME)",
+            default=ts_hostname,
+            hint="Device name shown in your Tailscale Admin Console.",
+        )
+        ts_authkey = prompt_secret(
+            "Tailscale Auth Key (TS_AUTHKEY)",
+            default=ts_authkey,
+            hint="Create a reusable key at https://login.tailscale.com/admin/settings/keys (or leave blank for browser login).",
+            allow_empty=True,
+        )
+        lan_cidr = derive_lan_cidr(host_ip)
+        suggested_routes = f"{DOCKER_SUBNET},{lan_cidr}" if (lan_cidr and ts_routes == DOCKER_SUBNET) else (ts_routes or DOCKER_SUBNET)
+        ts_routes = prompt_text(
+            "Subnets to advertise over Tailscale (TS_ROUTES)",
+            default=suggested_routes,
+            hint=f"Include {DOCKER_SUBNET} + your home LAN CIDR (e.g. {lan_cidr or '192.168.1.0/24'}).",
+            validator=validate_routes,
+        )
+        want_exit_node = prompt_yes_no(
+            "Advertise this box as a Tailscale Exit Node?",
+            default=want_exit_node,
+            hint="Optional: lets remote devices route all internet traffic through your home network.",
+        )
+        extra_tokens = [t for t in ts_extra_args.split() if t != "--advertise-exit-node"]
+        if want_exit_node:
+            extra_tokens.append("--advertise-exit-node")
+        ts_extra_args = " ".join(extra_tokens)
 
-    lan_cidr = derive_lan_cidr(host_ip)
-    existing_routes = existing.get("TS_ROUTES", DOCKER_SUBNET)
-    if lan_cidr and existing_routes == DOCKER_SUBNET:
-        suggested_routes = f"{DOCKER_SUBNET},{lan_cidr}"
-    else:
-        suggested_routes = existing_routes or DOCKER_SUBNET
+    if "rustdesk" in chosen_set:
+        asked_any = True
+        rd_relay_host = prompt_text(
+            "RustDesk relay host (RUSTDESK_RELAY_HOST)",
+            default=rd_relay_host,
+            hint=f"Leave blank to automatically use HOST_IP ({host_ip}), or enter rustdesk.{local_domain}.",
+            allow_empty=True,
+        )
 
-    ts_routes = prompt_text(
-        "Subnets to advertise over Tailscale (TS_ROUTES)",
-        default=suggested_routes,
-        hint=(
-            f"Include {DOCKER_SUBNET} (Docker stack) + your home LAN CIDR (e.g. {lan_cidr or '192.168.1.0/24'}) "
-            "so HOST_IP, Pi-hole, and LAN devices work remotely."
-        ),
-        validator=validate_routes,
-    )
-
-    current_extra = existing.get("TS_EXTRA_ARGS", "")
-    exit_node_default = "--advertise-exit-node" in current_extra
-    want_exit_node = prompt_yes_no(
-        "Advertise this box as a Tailscale Exit Node?",
-        default=exit_node_default,
-        hint="Optional: lets remote devices route all internet traffic through your home network.",
-    )
-    extra_tokens = [t for t in current_extra.split() if t != "--advertise-exit-node"]
-    if want_exit_node:
-        extra_tokens.append("--advertise-exit-node")
-    ts_extra_args = " ".join(extra_tokens)
-
-    # -------------------------------------------------------------------------
-    # Step 5: RustDesk Private Server
-    # -------------------------------------------------------------------------
-    section(5, total_steps, "RustDesk Private Server (hbbs + hbbr)")
-    print(dim("  Runs in strict encrypted-only mode (-k _) over LAN & Tailscale with zero port forwarding."))
-    rd_relay_host = prompt_text(
-        "RustDesk relay host (RUSTDESK_RELAY_HOST)",
-        default=existing.get("RUSTDESK_RELAY_HOST", ""),
-        hint=f"Leave blank to automatically use HOST_IP ({host_ip}), or enter rustdesk.{local_domain}.",
-        allow_empty=True,
-    )
+    if not asked_any:
+        print(dim("  None of your selected apps need extra .env credentials — skipping directly to review!"))
 
     # -------------------------------------------------------------------------
-    # Step 6: Optional Add-On Apps (Docker Compose Profiles)
+    # Step 6: Review & Write .env
     # -------------------------------------------------------------------------
-    section(6, total_steps, "Optional Add-On Apps (Auto-Start Selection)")
-    current_profiles = parse_profiles(existing.get("COMPOSE_PROFILES", ""))
-    chosen_profiles = prompt_optional_profiles(current_profiles)
-
-    # -------------------------------------------------------------------------
-    # Step 7: Review & Write .env
-    # -------------------------------------------------------------------------
-    section(7, total_steps, "Review & Save Configuration")
+    section(6, total_steps, "Review & Save Configuration")
     new_values = dict(existing)
     new_values.update(
         {
             "TZ": tz,
             "HOST_IP": host_ip,
             "LOCAL_DOMAIN": local_domain,
+            "AUTH_MODE": auth_mode,
             **ha_net_env,
             "PIHOLE_PASSWORD": pihole_pw,
             "PIHOLE_UPSTREAM_DNS": existing.get("PIHOLE_UPSTREAM_DNS", "1.1.1.1;9.9.9.9"),
@@ -1388,23 +1801,28 @@ def run_wizard(configure_only: bool = False) -> int:
             "COMPOSE_PROFILES": ",".join(chosen_profiles),
         }
     )
-    secret_notes = ensure_optional_secrets(new_values, chosen_profiles)
+    secret_notes = apply_auth_mode_env(auth_mode, new_values, chosen_profiles)
     for note in secret_notes:
         print(green(f"  [auto] {note}"))
 
-    print(f"  Timezone            : {new_values['TZ']}")
-    print(f"  Host IP             : {new_values['HOST_IP']}")
-    print(f"  Local Domain        : *.{new_values['LOCAL_DOMAIN']}")
-    print(f"  Home Assistant Net  : {new_values['HA_NETWORK_MODE']} (NPM upstream: {new_values['HA_UPSTREAM_HOST']}:8123)")
-    print(f"  Media Path          : {new_values['MEDIA_PATH']}")
-    print(f"  Pi-hole Password    : {mask_secret(new_values['PIHOLE_PASSWORD'])}")
-    print(f"  NPM Login           : {new_values['NPM_EMAIL']} / {mask_secret(new_values['NPM_PASSWORD'])}")
-    print(f"  Tailscale Hostname  : {new_values['TS_HOSTNAME']}")
-    print(f"  Tailscale Auth Key  : {mask_secret(new_values['TS_AUTHKEY']) if new_values['TS_AUTHKEY'] else '(interactive login)'}")
-    print(f"  Tailscale Routes    : {new_values['TS_ROUTES']}")
-    print(f"  Tailscale Exit Node : {'Enabled' if want_exit_node else 'Disabled'}")
-    print(f"  RustDesk Relay Host : {new_values['RUSTDESK_RELAY_HOST'] or f'{host_ip} (via HOST_IP)'}")
-    print(f"  Optional Apps       : {', '.join(chosen_profiles) if chosen_profiles else '(none — core 17 containers only)'}")
+    print(f"  Selected Apps ({len(chosen_profiles):>2})   : {', '.join(chosen_profiles) if chosen_profiles else '(none)'}")
+    print(f"  Est. Idle RAM       : ~{ram_est:.2f} GB")
+    print(f"  Access / Login Mode : {auth_mode} ({'minimal/no optional logins' if auth_mode == 'simple' else 'logins everywhere'})")
+    print(f"  Timezone / Host IP  : {new_values['TZ']} / {new_values['HOST_IP']}")
+    if {"pihole", "npm", "rustdesk"} & chosen_set:
+        print(f"  Local Domain        : *.{new_values['LOCAL_DOMAIN']}")
+    if "homeassistant" in chosen_set:
+        print(f"  Home Assistant Net  : {new_values['HA_NETWORK_MODE']} (upstream: {new_values['HA_UPSTREAM_HOST']}:8123)")
+    if MEDIA_CONSUMERS & chosen_set:
+        print(f"  Media Path          : {new_values['MEDIA_PATH']}")
+    if "pihole" in chosen_set:
+        print(f"  Pi-hole Password    : {mask_secret(new_values['PIHOLE_PASSWORD'])}")
+    if "npm" in chosen_set:
+        print(f"  NPM Login           : {new_values['NPM_EMAIL']} / {mask_secret(new_values['NPM_PASSWORD'])}")
+    if "tailscale" in chosen_set:
+        print(f"  Tailscale           : {new_values['TS_HOSTNAME']} | routes: {new_values['TS_ROUTES']} | exit node: {'on' if want_exit_node else 'off'}")
+    if "rustdesk" in chosen_set:
+        print(f"  RustDesk Relay Host : {new_values['RUSTDESK_RELAY_HOST'] or f'{host_ip} (via HOST_IP)'}")
     print("")
 
     if not prompt_yes_no(f"Write configuration to {ENV_FILE.name}?", default=True):
@@ -1419,22 +1837,22 @@ def run_wizard(configure_only: bool = False) -> int:
         return 0
 
     # -------------------------------------------------------------------------
-    # Step 8: Launch & Wire Stack
+    # Step 7: Launch & Wire Stack
     # -------------------------------------------------------------------------
-    section(8, total_steps, "Launch Containers & Auto-Wire Stack")
+    section(7, total_steps, "Launch Containers & Auto-Wire Stack")
+    if not chosen_profiles:
+        print(yellow("  No apps selected — nothing to launch. Run `python3 setup.py --apps` anytime."))
+        return 0
     if not compose_cmd or not daemon_ok:
         print(yellow("  Docker is not ready right now — skipping container launch."))
-        print("  Once Docker is running, launch & wire everything with:")
-        print(f"    {bold('python3 setup.py --connect-only')}  (after `docker compose up -d`)")
-        print(f"    or re-run {bold('python3 setup.py')}")
+        print("  Once Docker is running, run `./start.sh` (macOS/Linux), `.\\start.ps1` (Windows), or `python3 setup.py`.")
         return 0
 
-    profile_note = f" + {len(chosen_profiles)} optional profile(s)" if chosen_profiles else ""
-    if not prompt_yes_no(f"Pull images, start 18 core containers{profile_note}, and auto-wire Nginx Proxy Manager now?", default=True):
+    if not prompt_yes_no(f"Pull images and start your {len(chosen_profiles)} selected app(s) now?", default=True):
         print("\nRun `./start.sh` (macOS/Linux), `.\\start.ps1` (Windows), or `python3 setup.py` whenever you're ready.")
         return 0
 
-    for note in ensure_dozzle_auth(new_values):
+    for note in ensure_dozzle_auth(new_values, chosen_profiles):
         print(green(f"  [sec]  {note}"))
     write_env_file(ENV_FILE, new_values)
 
@@ -1451,6 +1869,7 @@ def run_wizard(configure_only: bool = False) -> int:
         domain=new_values["LOCAL_DOMAIN"],
         enabled_profiles=chosen_profiles,
         ha_upstream_host=new_values["HA_UPSTREAM_HOST"],
+        auth_mode=auth_mode,
     )
     print_connection_summary(new_values)
     return 0
@@ -1501,19 +1920,22 @@ def run_backup() -> int:
 
 
 def run_apps_manager() -> int:
-    """Quick interactive manager to toggle optional add-on apps (COMPOSE_PROFILES) on/off."""
-    banner("Smart Home Box — Optional Add-On App Manager")
+    """Interactive manager to customize which apps are installed (COMPOSE_PROFILES)."""
+    banner("Smart Home Box — Bespoke App Manager")
     env = parse_env_file(ENV_EXAMPLE)
     env.update(parse_env_file(ENV_FILE))
 
     current_profiles = parse_profiles(env.get("COMPOSE_PROFILES", ""))
-    chosen_profiles = prompt_optional_profiles(current_profiles)
+    chosen_profiles = prompt_app_selection(current_profiles, ask_mode_choice=False)
 
     env["COMPOSE_PROFILES"] = ",".join(chosen_profiles)
-    for note in ensure_optional_secrets(env, chosen_profiles):
+    env.update(resolve_ha_network_env(env.get("HA_NETWORK_MODE", default_ha_network_mode()), chosen_profiles))
+    auth_mode = (env.get("AUTH_MODE") or "simple").strip().lower()
+    for note in apply_auth_mode_env(auth_mode, env, chosen_profiles):
         print(green(f"  [auto] {note}"))
 
-    print(f"\n  Enabled optional apps: {', '.join(chosen_profiles) if chosen_profiles else '(none — core 17 containers only)'}")
+    ram_est = estimate_ram_mb(chosen_profiles) / 1024.0
+    print(f"\n  Selected apps ({len(chosen_profiles)}, ~{ram_est:.2f} GB RAM): {', '.join(chosen_profiles) if chosen_profiles else '(none)'}")
     if not prompt_yes_no(f"Save COMPOSE_PROFILES to {ENV_FILE.name}?", default=True):
         print(yellow("  No changes saved."))
         return 0
@@ -1525,6 +1947,9 @@ def run_apps_manager() -> int:
     daemon_ok, _ = check_docker_daemon()
     if compose_cmd and daemon_ok:
         if prompt_yes_no("Apply changes now (`docker compose up -d --remove-orphans` + wire proxies)?", default=True):
+            for note in ensure_dozzle_auth(env, chosen_profiles):
+                print(green(f"  [sec]  {note}"))
+            write_env_file(ENV_FILE, env)
             res = subprocess.run([*compose_cmd, "up", "-d", "--remove-orphans"], cwd=str(STACK_DIR), check=False)
             if res.returncode != 0:
                 print(red("  ERROR: `docker compose up -d --remove-orphans` exited with an error."))
@@ -1536,6 +1961,7 @@ def run_apps_manager() -> int:
                 domain=env.get("LOCAL_DOMAIN", "home.lan"),
                 enabled_profiles=chosen_profiles,
                 ha_upstream_host=env.get("HA_UPSTREAM_HOST", "homeassistant"),
+                auth_mode=auth_mode,
             )
             print_connection_summary(env)
     else:
@@ -1547,6 +1973,7 @@ def run_connect_only() -> int:
     env = parse_env_file(ENV_EXAMPLE)
     env.update(parse_env_file(ENV_FILE))
     enabled_profiles = parse_profiles(env.get("COMPOSE_PROFILES", ""))
+    auth_mode = (env.get("AUTH_MODE") or "simple").strip().lower()
     ok = wire_nginx_proxy_manager(
         npm_url=os.environ.get("NPM_URL", "http://127.0.0.1:81"),
         email=env.get("NPM_EMAIL", "admin@example.com"),
@@ -1554,6 +1981,7 @@ def run_connect_only() -> int:
         domain=env.get("LOCAL_DOMAIN", "home.lan"),
         enabled_profiles=enabled_profiles,
         ha_upstream_host=env.get("HA_UPSTREAM_HOST", "homeassistant"),
+        auth_mode=auth_mode,
     )
     print_connection_summary(env)
     return 0 if ok else 1

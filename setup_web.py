@@ -32,18 +32,6 @@ import setup
 
 ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;]*m")
 
-APP_RAM_MB = {
-    "vaultwarden": 30,
-    "mealie": 120,
-    "audiobookshelf": 80,
-    "jellyseerr": 120,
-    "paperless": 400,
-    "zigbee": 90,
-    "scrypted": 150,
-    "immich": 1700,
-    "frigate": 900,
-}
-
 
 def strip_ansi(text: str) -> str:
     return ANSI_ESCAPE_RE.sub("", text)
@@ -54,6 +42,9 @@ def build_state() -> dict:
     env_only = setup.parse_env_file(setup.ENV_FILE)
     env.update(env_only)
     ha_mode = env_only.get("HA_NETWORK_MODE") or setup.default_ha_network_mode()
+    auth_mode = (env_only.get("AUTH_MODE") or env.get("AUTH_MODE") or "simple").strip().lower()
+    if auth_mode not in ("simple", "hardened"):
+        auth_mode = "simple"
 
     detected_ip = setup.detect_lan_ip()
     detected_cidr = setup.derive_lan_cidr(detected_ip) if detected_ip else None
@@ -63,22 +54,26 @@ def build_state() -> dict:
     port53_warn = setup.check_port_53_linux()
 
     enabled_profiles = setup.parse_profiles(env.get("COMPOSE_PROFILES", ""))
-    ts_ip, ts_login_url = setup.get_tailscale_status() if daemon_ok else ("", "")
-    rd_key = setup.read_rustdesk_pubkey(wait_seconds=1)
-    fb_pw = setup.get_filebrowser_initial_password() if daemon_ok else ""
+    ts_ip, ts_login_url = setup.get_tailscale_status() if (daemon_ok and "tailscale" in enabled_profiles) else ("", "")
+    rd_key = setup.read_rustdesk_pubkey(wait_seconds=1) if "rustdesk" in enabled_profiles else ""
+    fb_pw = setup.get_filebrowser_initial_password() if (daemon_ok and "filebrowser" in enabled_profiles) else ""
 
-    optional_catalog = []
-    for app in setup.OPTIONAL_APPS:
-        optional_catalog.append(
+    app_catalog = []
+    for app in setup.APP_CATALOG:
+        proxy_spec = app.get("proxy")
+        app_catalog.append(
             {
                 "profile": app["profile"],
                 "name": app["name"],
+                "category": app["category"],
                 "desc": app["desc"],
                 "ram": app["ram"],
-                "ram_mb": APP_RAM_MB.get(app["profile"], 100),
+                "ram_mb": app["ram_mb"],
+                "containers": app["containers"],
                 "enabled": app["profile"] in enabled_profiles,
-                "subdomain": app["proxy"][0],
-                "direct_tpl": app["direct_url"],
+                "subdomain": proxy_spec[0] if proxy_spec else "",
+                "direct_tpl": app.get("direct_url", ""),
+                "auth_simple": app.get("auth_simple", ""),
                 "url": app.get("url", ""),
             }
         )
@@ -102,6 +97,7 @@ def build_state() -> dict:
             "TZ": env.get("TZ") or detected_tz,
             "HOST_IP": env.get("HOST_IP") or detected_ip or "127.0.0.1",
             "LOCAL_DOMAIN": env.get("LOCAL_DOMAIN") or "home.lan",
+            "AUTH_MODE": auth_mode,
             "HA_NETWORK_MODE": ha_mode,
             "HA_HOST_NETWORK": ha_mode.lower() == "host",
             "MEDIA_PATH": env.get("MEDIA_PATH") or "./media",
@@ -121,7 +117,10 @@ def build_state() -> dict:
             "VAULTWARDEN_SIGNUPS": env.get("VAULTWARDEN_SIGNUPS") or "true",
             "DIUN_SCHEDULE": env.get("DIUN_SCHEDULE") or "0 8 * * *",
         },
-        "optional_apps": optional_catalog,
+        "categories": setup.APP_CATEGORIES,
+        "presets": setup.APP_PRESETS,
+        "optional_apps": app_catalog,
+        "apps": app_catalog,
         "live": {
             "tailscale_ip": ts_ip,
             "tailscale_login_url": ts_login_url,
@@ -137,6 +136,19 @@ def _clean(payload: dict, key: str, default: str = "") -> str:
 
 def validate_and_save_payload(payload: dict) -> tuple[bool, list[str], dict[str, str], list[str]]:
     errors: list[str] = []
+
+    raw_profiles = payload.get("PROFILES", [])
+    if isinstance(raw_profiles, str):
+        profiles = setup.parse_profiles(raw_profiles)
+    elif isinstance(raw_profiles, list):
+        profiles = setup.parse_profiles(",".join(str(x) for x in raw_profiles))
+    else:
+        profiles = []
+    profile_set = set(profiles)
+
+    auth_mode = _clean(payload, "AUTH_MODE", "simple").lower()
+    if auth_mode not in ("simple", "hardened"):
+        auth_mode = "simple"
 
     tz = _clean(payload, "TZ") or "America/Chicago"
     host_ip = _clean(payload, "HOST_IP") or "127.0.0.1"
@@ -154,15 +166,7 @@ def validate_and_save_payload(payload: dict) -> tuple[bool, list[str], dict[str,
     rd_relay = _clean(payload, "RUSTDESK_RELAY_HOST")
     create_media = bool(payload.get("CREATE_MEDIA_DIR", True))
     ha_host_network = bool(payload.get("HA_HOST_NETWORK", setup.default_ha_network_mode() == "host"))
-    ha_net_env = setup.resolve_ha_network_env("host" if ha_host_network else "bridge")
-
-    raw_profiles = payload.get("PROFILES", [])
-    if isinstance(raw_profiles, str):
-        profiles = setup.parse_profiles(raw_profiles)
-    elif isinstance(raw_profiles, list):
-        profiles = setup.parse_profiles(",".join(str(x) for x in raw_profiles))
-    else:
-        profiles = []
+    ha_net_env = setup.resolve_ha_network_env("host" if ha_host_network else "bridge", profiles)
 
     ip_err = setup.validate_ipv4(host_ip)
     if ip_err:
@@ -172,14 +176,15 @@ def validate_and_save_payload(payload: dict) -> tuple[bool, list[str], dict[str,
     if dom_err:
         errors.append(f"Local Domain: {dom_err}")
 
-    routes_err = setup.validate_routes(ts_routes)
-    if routes_err:
-        errors.append(f"Tailscale Routes: {routes_err}")
+    if "tailscale" in profile_set:
+        routes_err = setup.validate_routes(ts_routes)
+        if routes_err:
+            errors.append(f"Tailscale Routes: {routes_err}")
 
-    if not pihole_pw:
-        errors.append("Pi-hole Password cannot be empty.")
-    if not npm_pw:
-        errors.append("Nginx Proxy Manager Password cannot be empty.")
+    if "pihole" in profile_set and not pihole_pw:
+        errors.append("Pi-hole Password cannot be empty when Pi-hole is selected.")
+    if "npm" in profile_set and not npm_pw:
+        errors.append("Nginx Proxy Manager Password cannot be empty when NPM is selected.")
 
     if errors:
         return False, errors, {}, []
@@ -197,13 +202,14 @@ def validate_and_save_payload(payload: dict) -> tuple[bool, list[str], dict[str,
             "TZ": tz,
             "HOST_IP": host_ip,
             "LOCAL_DOMAIN": local_domain,
+            "AUTH_MODE": auth_mode,
             **ha_net_env,
             "MEDIA_PATH": media_path,
-            "PIHOLE_PASSWORD": pihole_pw,
+            "PIHOLE_PASSWORD": pihole_pw or values.get("PIHOLE_PASSWORD", "changeme-pihole-password"),
             "PIHOLE_UPSTREAM_DNS": pihole_upstreams,
             "PIHOLE_DNSSEC": pihole_dnssec,
             "NPM_EMAIL": npm_email,
-            "NPM_PASSWORD": npm_pw,
+            "NPM_PASSWORD": npm_pw or values.get("NPM_PASSWORD", "changeme"),
             "TS_HOSTNAME": ts_hostname,
             "TS_AUTHKEY": ts_authkey,
             "TS_ROUTES": ts_routes,
@@ -214,17 +220,17 @@ def validate_and_save_payload(payload: dict) -> tuple[bool, list[str], dict[str,
     )
 
     if payload.get("IMMICH_UPLOAD_PATH"):
-        values["IMMICH_UPLOAD_PATH"] = str(payload["IMMICH_UPLOAD_PATH"]).strip()
+        values["IMMICH_UPLOAD_PATH"] = _clean(payload, "IMMICH_UPLOAD_PATH")
     if "VAULTWARDEN_SIGNUPS" in payload:
         values["VAULTWARDEN_SIGNUPS"] = (
-            "true" if str(payload["VAULTWARDEN_SIGNUPS"]).lower() in ("true", "1", "yes") else "false"
+            "true" if _clean(payload, "VAULTWARDEN_SIGNUPS").lower() in ("true", "1", "yes") else "false"
         )
     if payload.get("DIUN_SCHEDULE"):
-        values["DIUN_SCHEDULE"] = str(payload["DIUN_SCHEDULE"]).strip()
+        values["DIUN_SCHEDULE"] = _clean(payload, "DIUN_SCHEDULE")
 
-    notes = setup.ensure_optional_secrets(values, profiles)
+    notes = setup.apply_auth_mode_env(auth_mode, values, profiles)
 
-    if create_media:
+    if create_media and (setup.MEDIA_CONSUMERS & profile_set):
         media_dir = Path(media_path)
         if not media_dir.is_absolute():
             media_dir = setup.STACK_DIR / media_dir
@@ -233,7 +239,7 @@ def validate_and_save_payload(payload: dict) -> tuple[bool, list[str], dict[str,
             notes.append(f"Created media directory: {media_dir}")
 
     setup.write_env_file(setup.ENV_FILE, values)
-    notes.append(f"Saved configuration to {setup.ENV_FILE.name}")
+    notes.append(f"Saved {len(profiles)} selected app(s) ({auth_mode} mode) to {setup.ENV_FILE.name}")
     return True, [], values, notes
 
 
@@ -409,6 +415,45 @@ WEB_HTML = r"""<!DOCTYPE html>
     }
     .opt-card.on .opt-pill { background: var(--green-soft); color: var(--green); }
     .opt-desc { font-size: 0.8rem; color: var(--muted); }
+    .cat-heading {
+      grid-column: 1 / -1;
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--accent);
+      margin-top: 0.45rem;
+      padding-bottom: 0.2rem;
+      border-bottom: 1px solid var(--soft);
+    }
+    .cat-heading:first-child { margin-top: 0; }
+    .mode-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 0.8rem;
+    }
+    .mode-card {
+      background: var(--elev);
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 0.9rem 1rem;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .mode-card.active {
+      border-color: var(--green);
+      background: rgba(52, 211, 153, 0.08);
+    }
+    .mode-card h3 {
+      margin: 0 0 0.3rem;
+      font-size: 0.95rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .mode-card p { margin: 0; font-size: 0.81rem; color: var(--muted); }
+    .hidden { display: none !important; }
     .ram-tag { font-size: 0.72rem; font-weight: 600; color: var(--muted); }
     .ram-tag.heavy { color: var(--amber); }
 
@@ -479,17 +524,68 @@ WEB_HTML = r"""<!DOCTYPE html>
     <!-- System Preflight -->
     <div class="preflight" id="preflightGrid"></div>
 
-    <!-- Section 1: Core Network & Paths -->
+    <!-- Section 1: Bespoke Per-App Selection -->
     <section class="card">
       <div class="card-head">
-        <h2>1. Core Network, Timezone &amp; Media</h2>
-        <span>Auto-detected defaults from this machine</span>
+        <h2>1. Choose Your Apps (100% Bespoke &mdash; Pick Only What You Want)</h2>
+        <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+          <button class="btn sm" id="presetNoneBtn" type="button">Clear All (0)</button>
+          <button class="btn sm" id="presetStarterBtn" type="button">Starter</button>
+          <button class="btn sm" id="presetMediaBtn" type="button">Media &amp; Home</button>
+          <button class="btn sm" id="presetClassicBtn" type="button">Classic Stack</button>
+          <button class="btn sm" id="presetAllBtn" type="button">Select All</button>
+        </div>
+      </div>
+      <div class="ram-bar-wrap">
+        <div>
+          <strong>Selected: <span id="selectedCount">0</span> app(s) &bull; Estimated Idle RAM:</strong>
+          <span id="ramText">~0.0 GB / 8.0 GB</span>
+        </div>
+        <div class="ram-meter"><div class="ram-fill" id="ramFill" style="width:0%;"></div></div>
+      </div>
+      <div class="opt-grid" id="optGrid"></div>
+    </section>
+
+    <!-- Section 2: Access & Login Simplicity -->
+    <section class="card">
+      <div class="card-head">
+        <h2>2. Access &amp; Login Simplicity (Internal-Only vs Hardened)</h2>
+        <span>Disable optional logins on a private home LAN, or enforce auth everywhere</span>
+      </div>
+      <div class="mode-grid">
+        <div class="mode-card" id="modeSimpleCard" data-mode="simple">
+          <h3><span>Simple / Internal-Only</span><span class="opt-pill" id="modeSimplePill">Recommended</span></h3>
+          <p>
+            Best for a private home LAN with zero router port forwarding. Disables optional logins on
+            <strong>Paperless-ngx</strong> (auto-login), <strong>Stirling-PDF</strong>, <strong>FileBrowser</strong>,
+            <strong>Dozzle</strong>, <strong>Zigbee2MQTT</strong>, and <strong>Frigate (:5000)</strong>.
+            <em>Uptime Kuma</em> has a 1-click <strong>Disable Auth</strong> switch in its UI Settings.
+            Apps that always require an account upstream (Home Assistant, Jellyfin, Portainer, Pi-hole, NPM, etc.) keep their login.
+          </p>
+        </div>
+        <div class="mode-card" id="modeHardenedCard" data-mode="hardened">
+          <h3><span>Hardened / Logins Everywhere</span><span class="opt-pill" id="modeHardenedPill">Strict Auth</span></h3>
+          <p>
+            Best for shared networks or extra defense in depth. Requires logins/tokens on
+            <strong>Paperless-ngx</strong>, <strong>Stirling-PDF</strong>, <strong>FileBrowser</strong>,
+            <strong>Dozzle</strong> (auto-provisioned bcrypt <code>users.yml</code>), <strong>Zigbee2MQTT</strong>,
+            and locks <strong>Frigate</strong> to authenticated HTTPS (<code>:8971</code>).
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: Core Network & Selected App Paths -->
+    <section class="card">
+      <div class="card-head">
+        <h2>3. Core Network, Timezone &amp; Paths</h2>
+        <span>Only shows fields needed for the apps you picked above</span>
       </div>
       <div class="grid-2">
         <div class="field">
           <label for="f_TZ">Timezone (IANA)</label>
           <input id="f_TZ" type="text" placeholder="America/Chicago" />
-          <small>Used by all containers for logs, schedules, and Home Assistant.</small>
+          <small>Used by your selected containers for logs, schedules, and automations.</small>
         </div>
         <div class="field">
           <label for="f_HOST_IP">Smart Home Box IPv4 (HOST_IP)</label>
@@ -500,78 +596,71 @@ WEB_HTML = r"""<!DOCTYPE html>
           </div>
           <small id="hostIpHint">Use your static LAN IP for home + Tailscale access, or 127.0.0.1 for local testing.</small>
         </div>
-        <div class="field">
+        <div class="field" id="fieldLocalDomain">
           <label for="f_LOCAL_DOMAIN">Local Domain Suffix (LOCAL_DOMAIN)</label>
           <input id="f_LOCAL_DOMAIN" type="text" placeholder="home.lan" />
           <small>Creates <code>home.&lt;domain&gt;</code>, <code>ha.&lt;domain&gt;</code>, <code>pdf.&lt;domain&gt;</code>, etc.</small>
         </div>
-        <div class="field">
-          <label for="f_MEDIA_PATH">Jellyfin &amp; FileBrowser Media Path (MEDIA_PATH)</label>
+        <div class="field" id="fieldMediaPath">
+          <label for="f_MEDIA_PATH">Media Folder (MEDIA_PATH)</label>
           <input id="f_MEDIA_PATH" type="text" placeholder="./media" />
           <label class="check-row"><input id="f_CREATE_MEDIA_DIR" type="checkbox" checked /> Create folder automatically if missing</label>
         </div>
-        <div class="field" style="grid-column: 1 / -1;">
+        <div class="field" id="fieldHaHost" style="grid-column: 1 / -1;">
           <label>Home Assistant LAN Device Discovery</label>
           <label class="check-row">
             <input id="f_HA_HOST_NETWORK" type="checkbox" />
-            <span>Enable <code>network_mode: host</code> via <code>docker-compose.ha-host.yml</code> (auto-wires Nginx Proxy Manager via <code>host.docker.internal:8123</code>)</span>
+            <span>Enable <code>network_mode: host</code> via <code>docker-compose.ha-host.yml</code> (auto-wires NPM via <code>host.docker.internal:8123</code>)</span>
           </label>
           <small id="haNetHint">Lets Home Assistant auto-discover LAN smart devices (mDNS, SSDP/UPnP, Matter, HomeKit, Sonos, Cast, Shelly, Hue, ESPHome). Recommended ON for Linux; keep OFF on macOS/Windows Docker Desktop.</small>
         </div>
       </div>
     </section>
 
-    <!-- Section 2: Credentials & DNS -->
-    <section class="card">
+    <!-- Section 4: Conditional Service Credentials & Remote Access -->
+    <section class="card" id="secCredentials">
       <div class="card-head">
-        <h2>2. Pi-hole DNS &amp; Nginx Proxy Manager Credentials</h2>
-        <span>NPM default login rotates automatically on first boot</span>
+        <h2>4. Selected Service Credentials &amp; Remote Access</h2>
+        <span id="credSubhead">Only shown for services you selected that require .env settings</span>
       </div>
-      <div class="grid-2">
-        <div class="field">
+      <div id="noExtraCredsMsg" class="hidden" style="color:var(--green);font-size:0.88rem;">
+        None of your selected apps require extra <code>.env</code> credentials &mdash; you're ready to Save &amp; Launch!
+      </div>
+      <div class="grid-2" id="credGrid">
+        <div class="field" id="grpPiholePw">
           <label for="f_PIHOLE_PASSWORD">Pi-hole Admin Password</label>
           <div class="input-row">
             <input id="f_PIHOLE_PASSWORD" type="password" />
             <button class="btn sm toggle-pw" data-target="f_PIHOLE_PASSWORD" type="button">Show</button>
             <button class="btn sm gen-pw" data-target="f_PIHOLE_PASSWORD" type="button">Gen</button>
           </div>
-          <small>Used for Pi-hole (:8053/admin) and the live Homepage widget.</small>
+          <small>Required by Pi-hole (:8053/admin) and the live Homepage widget.</small>
         </div>
-        <div class="field">
+        <div class="field" id="grpPiholeDns">
           <label for="f_PIHOLE_UPSTREAM_DNS">Pi-hole Upstream DNS</label>
           <input id="f_PIHOLE_UPSTREAM_DNS" type="text" placeholder="1.1.1.1;9.9.9.9" />
           <label class="check-row"><input id="f_PIHOLE_DNSSEC" type="checkbox" checked /> Enable DNSSEC validation</label>
         </div>
-        <div class="field">
+        <div class="field" id="grpNpmEmail">
           <label for="f_NPM_EMAIL">Nginx Proxy Manager Admin Email</label>
           <input id="f_NPM_EMAIL" type="email" placeholder="you@example.com" />
-          <small>Choose your real email &mdash; auto-rotated from <code>admin@example.com</code> on first boot.</small>
+          <small>Auto-rotated from <code>admin@example.com</code> on first boot.</small>
         </div>
-        <div class="field">
+        <div class="field" id="grpNpmPw">
           <label for="f_NPM_PASSWORD">Nginx Proxy Manager Admin Password</label>
           <div class="input-row">
             <input id="f_NPM_PASSWORD" type="password" />
             <button class="btn sm toggle-pw" data-target="f_NPM_PASSWORD" type="button">Show</button>
             <button class="btn sm gen-pw" data-target="f_NPM_PASSWORD" type="button">Gen</button>
           </div>
-          <small>Auto-rotated from <code>changeme</code> on first boot &amp; synced to Homepage widget.</small>
+          <small>Auto-rotated from <code>changeme</code> on first boot &amp; used for automatic proxy wiring.</small>
         </div>
-      </div>
-    </section>
-
-    <!-- Section 3: Tailscale & RustDesk -->
-    <section class="card">
-      <div class="card-head">
-        <h2>3. Tailscale VPN &amp; Private RustDesk Server</h2>
-        <span>Zero router port forwarding &bull; Encrypted-only (-k _)</span>
-      </div>
-      <div class="grid-2">
-        <div class="field">
+        <div class="field" id="grpTsHost">
           <label for="f_TS_HOSTNAME">Tailscale Device Name (TS_HOSTNAME)</label>
           <input id="f_TS_HOSTNAME" type="text" placeholder="smart-home-box" />
           <small>Name shown in your Tailscale Admin Console.</small>
         </div>
-        <div class="field">
+        <div class="field" id="grpTsKey">
           <label for="f_TS_AUTHKEY">Tailscale Reusable Auth Key (Optional)</label>
           <div class="input-row">
             <input id="f_TS_AUTHKEY" type="password" placeholder="tskey-auth-... (or leave blank)" />
@@ -579,39 +668,20 @@ WEB_HTML = r"""<!DOCTYPE html>
           </div>
           <small>Create at <a href="https://login.tailscale.com/admin/settings/keys" target="_blank" rel="noopener">Tailscale Admin &rarr; Keys</a>, or leave blank for browser login.</small>
         </div>
-        <div class="field">
+        <div class="field" id="grpTsRoutes">
           <label for="f_TS_ROUTES">Advertised Subnet Routes (TS_ROUTES)</label>
           <div class="input-row">
             <input id="f_TS_ROUTES" type="text" placeholder="172.30.0.0/24,192.168.1.0/24" />
             <button class="btn sm" id="autoRoutesBtn" type="button">Auto-Fill</button>
           </div>
-          <small>Include <code>172.30.0.0/24</code> + your home LAN CIDR, then approve in Tailscale Admin.</small>
-        </div>
-        <div class="field">
-          <label for="f_RUSTDESK_RELAY_HOST">RustDesk Relay Host (Optional)</label>
-          <input id="f_RUSTDESK_RELAY_HOST" type="text" placeholder="Leave blank to use HOST_IP" />
           <label class="check-row"><input id="f_TS_EXIT_NODE" type="checkbox" /> Advertise Tailscale Exit Node (<code>--advertise-exit-node</code>)</label>
         </div>
-      </div>
-    </section>
-
-    <!-- Section 4: Optional Add-On Apps -->
-    <section class="card">
-      <div class="card-head">
-        <h2>4. Optional Add-On Apps (Auto-Start Profiles)</h2>
-        <div>
-          <button class="btn sm" id="selectNoneBtn" type="button">Core Only (None)</button>
-          <button class="btn sm" id="selectLightBtn" type="button">Enable Lightweight Picks</button>
+        <div class="field" id="grpRustdesk">
+          <label for="f_RUSTDESK_RELAY_HOST">RustDesk Relay Host (Optional)</label>
+          <input id="f_RUSTDESK_RELAY_HOST" type="text" placeholder="Leave blank to use HOST_IP" />
+          <small>Runs in strict encrypted-only mode (<code>-k _</code>) over LAN &amp; Tailscale.</small>
         </div>
       </div>
-      <div class="ram-bar-wrap">
-        <div>
-          <strong>Estimated Idle RAM (8 GB NUC Guide):</strong>
-          <span id="ramText">~2.1 GB / 8.0 GB</span>
-        </div>
-        <div class="ram-meter"><div class="ram-fill" id="ramFill" style="width:26%;"></div></div>
-      </div>
-      <div class="opt-grid" id="optGrid"></div>
     </section>
 
     <!-- Live Status & Connection Details -->
@@ -642,6 +712,9 @@ WEB_HTML = r"""<!DOCTYPE html>
     const CSRF_TOKEN = "__CSRF_TOKEN__";
     let STATE = null;
     const selectedProfiles = new Set();
+    let currentAuthMode = "simple";
+    const SOCKET_PROXY_CONSUMERS = new Set(["homepage", "uptime-kuma", "beszel", "dozzle", "diun"]);
+    const MEDIA_CONSUMERS = new Set(["jellyfin", "filebrowser", "audiobookshelf"]);
 
     function escHtml(v) {
       return String(v ?? "")
@@ -694,43 +767,99 @@ WEB_HTML = r"""<!DOCTYPE html>
     }
 
     function updateRamMeter() {
-      let totalMb = 2100; // Core 17 containers idle estimate
+      let totalMb = 0;
+      let needsProxy = false;
       if (STATE) {
-        STATE.optional_apps.forEach((app) => {
-          if (selectedProfiles.has(app.profile)) totalMb += app.ram_mb;
+        STATE.apps.forEach((app) => {
+          if (selectedProfiles.has(app.profile)) {
+            totalMb += app.ram_mb;
+            if (SOCKET_PROXY_CONSUMERS.has(app.profile)) needsProxy = true;
+          }
         });
       }
-      const gb = (totalMb / 1024).toFixed(1);
+      if (needsProxy) totalMb += 15;
+      const gb = (totalMb / 1024).toFixed(2);
       const pct = Math.min(100, Math.round((totalMb / 8192) * 100));
       const fill = document.getElementById("ramFill");
       fill.style.width = pct + "%";
       fill.style.background = totalMb > 5600 ? "var(--rose)" : totalMb > 4000 ? "var(--amber)" : "var(--green)";
-      const note = totalMb > 5600 ? " (consider 16 GB RAM)" : totalMb > 4000 ? " (moderate on 8 GB)" : " (comfortable on 8 GB NUC)";
+      const note = totalMb === 0 ? " (pick apps below)" : totalMb > 5600 ? " (consider 16 GB RAM)" : totalMb > 4000 ? " (moderate on 8 GB)" : " (comfortable on 8 GB NUC)";
+      document.getElementById("selectedCount").textContent = String(selectedProfiles.size);
       document.getElementById("ramText").textContent = `~${gb} GB / 8.0 GB${note}`;
+    }
+
+    function updateAuthModeUI() {
+      const simpleCard = document.getElementById("modeSimpleCard");
+      const hardCard = document.getElementById("modeHardenedCard");
+      simpleCard.classList.toggle("active", currentAuthMode === "simple");
+      hardCard.classList.toggle("active", currentAuthMode === "hardened");
+      document.getElementById("modeSimplePill").textContent = currentAuthMode === "simple" ? "Selected" : "Simple";
+      document.getElementById("modeHardenedPill").textContent = currentAuthMode === "hardened" ? "Selected" : "Hardened";
+    }
+
+    function updateConditionalSections() {
+      const hasMedia = Array.from(MEDIA_CONSUMERS).some((p) => selectedProfiles.has(p));
+      const hasHa = selectedProfiles.has("homeassistant");
+      const hasDomain = selectedProfiles.has("pihole") || selectedProfiles.has("npm") || selectedProfiles.has("rustdesk");
+      const hasPihole = selectedProfiles.has("pihole");
+      const hasNpm = selectedProfiles.has("npm");
+      const hasTs = selectedProfiles.has("tailscale");
+      const hasRd = selectedProfiles.has("rustdesk");
+
+      document.getElementById("fieldMediaPath").classList.toggle("hidden", !hasMedia);
+      document.getElementById("fieldHaHost").classList.toggle("hidden", !hasHa);
+      document.getElementById("fieldLocalDomain").classList.toggle("hidden", !hasDomain);
+
+      document.getElementById("grpPiholePw").classList.toggle("hidden", !hasPihole);
+      document.getElementById("grpPiholeDns").classList.toggle("hidden", !hasPihole);
+      document.getElementById("grpNpmEmail").classList.toggle("hidden", !hasNpm);
+      document.getElementById("grpNpmPw").classList.toggle("hidden", !hasNpm);
+      document.getElementById("grpTsHost").classList.toggle("hidden", !hasTs);
+      document.getElementById("grpTsKey").classList.toggle("hidden", !hasTs);
+      document.getElementById("grpTsRoutes").classList.toggle("hidden", !hasTs);
+      document.getElementById("grpRustdesk").classList.toggle("hidden", !hasRd);
+
+      const anyCreds = hasPihole || hasNpm || hasTs || hasRd;
+      document.getElementById("noExtraCredsMsg").classList.toggle("hidden", anyCreds);
+      document.getElementById("credGrid").classList.toggle("hidden", !anyCreds);
+      document.getElementById("connectOnlyBtn").classList.toggle("hidden", !hasNpm);
     }
 
     function renderOptionalApps() {
       const grid = document.getElementById("optGrid");
       grid.innerHTML = "";
-      STATE.optional_apps.forEach((app) => {
-        const isOn = selectedProfiles.has(app.profile);
-        const card = document.createElement("div");
-        card.className = "opt-card" + (isOn ? " on" : "");
-        card.innerHTML = `
-          <div class="opt-top">
-            <span class="opt-name">${app.name}</span>
-            <span class="opt-pill">${isOn ? "Auto-Start ON" : "OFF (0 MB)"}</span>
-          </div>
-          <div class="opt-desc">${app.desc}</div>
-          <div class="ram-tag ${app.ram === "heavy" ? "heavy" : ""}">Profile: <code>${app.profile}</code> &bull; Proxy: <code>${app.subdomain}.${document.getElementById("f_LOCAL_DOMAIN").value || "home.lan"}</code>${app.url ? ` &bull; <a href="${app.url}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="color:var(--accent);text-decoration:none;font-weight:600;">About ${app.name} &#8599;</a>` : ""}</div>
-        `;
-        card.addEventListener("click", () => {
-          if (selectedProfiles.has(app.profile)) selectedProfiles.delete(app.profile);
-          else selectedProfiles.add(app.profile);
-          renderOptionalApps();
-          updateRamMeter();
+      const domain = escHtml(document.getElementById("f_LOCAL_DOMAIN").value || "home.lan");
+      const cats = STATE.categories || [];
+      cats.forEach((cat) => {
+        const heading = document.createElement("div");
+        heading.className = "cat-heading";
+        heading.textContent = cat;
+        grid.appendChild(heading);
+
+        STATE.apps.filter((a) => a.category === cat).forEach((app) => {
+          const isOn = selectedProfiles.has(app.profile);
+          const card = document.createElement("div");
+          card.className = "opt-card" + (isOn ? " on" : "");
+          const proxyBit = app.subdomain ? ` &bull; <code>${escHtml(app.subdomain)}.${domain}</code>` : "";
+          const authBit = app.auth_simple ? `<div style="font-size:0.74rem;color:var(--text-soft, #cbd5e1);margin-top:0.2rem;">Simple mode: ${escHtml(app.auth_simple)}</div>` : "";
+          card.innerHTML = `
+            <div class="opt-top">
+              <span class="opt-name">${escHtml(app.name)}</span>
+              <span class="opt-pill">${isOn ? "Installed (ON)" : "OFF (0 MB)"}</span>
+            </div>
+            <div class="opt-desc">${escHtml(app.desc)}</div>
+            ${authBit}
+            <div class="ram-tag ${app.ram === "heavy" ? "heavy" : ""}"><code>${escHtml(app.profile)}</code>${proxyBit}${app.url ? ` &bull; <a href="${escHtml(app.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="color:var(--accent);text-decoration:none;font-weight:600;">About &#8599;</a>` : ""}</div>
+          `;
+          card.addEventListener("click", () => {
+            if (selectedProfiles.has(app.profile)) selectedProfiles.delete(app.profile);
+            else selectedProfiles.add(app.profile);
+            renderOptionalApps();
+            updateRamMeter();
+            updateConditionalSections();
+          });
+          grid.appendChild(card);
         });
-        grid.appendChild(card);
       });
     }
 
@@ -838,6 +967,7 @@ WEB_HTML = r"""<!DOCTYPE html>
         TZ: document.getElementById("f_TZ").value,
         HOST_IP: document.getElementById("f_HOST_IP").value,
         LOCAL_DOMAIN: document.getElementById("f_LOCAL_DOMAIN").value,
+        AUTH_MODE: currentAuthMode,
         HA_HOST_NETWORK: document.getElementById("f_HA_HOST_NETWORK").checked,
         MEDIA_PATH: document.getElementById("f_MEDIA_PATH").value,
         CREATE_MEDIA_DIR: document.getElementById("f_CREATE_MEDIA_DIR").checked,
@@ -865,13 +995,16 @@ WEB_HTML = r"""<!DOCTYPE html>
       document.getElementById("f_PIHOLE_DNSSEC").checked = String(e.PIHOLE_DNSSEC).toLowerCase() !== "false";
       document.getElementById("f_TS_EXIT_NODE").checked = !!e.TS_EXIT_NODE;
       document.getElementById("f_HA_HOST_NETWORK").checked = !!e.HA_HOST_NETWORK;
+      currentAuthMode = e.AUTH_MODE === "hardened" ? "hardened" : "simple";
 
       selectedProfiles.clear();
-      state.optional_apps.forEach((a) => { if (a.enabled) selectedProfiles.add(a.profile); });
+      (state.apps || []).forEach((a) => { if (a.enabled) selectedProfiles.add(a.profile); });
 
       renderPreflight();
+      updateAuthModeUI();
       renderOptionalApps();
       updateRamMeter();
+      updateConditionalSections();
       renderLive();
     }
 
@@ -927,16 +1060,27 @@ WEB_HTML = r"""<!DOCTYPE html>
     });
     document.getElementById("f_HOST_IP").addEventListener("input", renderLive);
 
-    document.getElementById("selectNoneBtn").addEventListener("click", () => {
+    function applyPreset(name) {
       selectedProfiles.clear();
+      const list = (STATE && STATE.presets && STATE.presets[name]) || [];
+      list.forEach((p) => selectedProfiles.add(p));
       renderOptionalApps();
       updateRamMeter();
+      updateConditionalSections();
+    }
+    document.getElementById("presetNoneBtn").addEventListener("click", () => applyPreset("none"));
+    document.getElementById("presetStarterBtn").addEventListener("click", () => applyPreset("starter"));
+    document.getElementById("presetMediaBtn").addEventListener("click", () => applyPreset("media"));
+    document.getElementById("presetClassicBtn").addEventListener("click", () => applyPreset("classic"));
+    document.getElementById("presetAllBtn").addEventListener("click", () => applyPreset("all"));
+
+    document.getElementById("modeSimpleCard").addEventListener("click", () => {
+      currentAuthMode = "simple";
+      updateAuthModeUI();
     });
-    document.getElementById("selectLightBtn").addEventListener("click", () => {
-      selectedProfiles.clear();
-      ["vaultwarden", "mealie", "audiobookshelf", "jellyseerr"].forEach((p) => selectedProfiles.add(p));
-      renderOptionalApps();
-      updateRamMeter();
+    document.getElementById("modeHardenedCard").addEventListener("click", () => {
+      currentAuthMode = "hardened";
+      updateAuthModeUI();
     });
 
     document.getElementById("saveOnlyBtn").addEventListener("click", async () => {
@@ -1124,8 +1268,16 @@ def make_handler(csrf_token: str, server_ref: list[ThreadingHTTPServer], bound_h
                     )
                     return
 
+                enabled = setup.parse_profiles(values.get("COMPOSE_PROFILES", ""))
+                if not enabled:
+                    self._send_json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"ok": False, "errors": ["Select at least one app before launching."], "notes": notes},
+                    )
+                    return
+
                 buf = io.StringIO()
-                dozzle_notes = setup.ensure_dozzle_auth(values)
+                dozzle_notes = setup.ensure_dozzle_auth(values, enabled)
                 notes.extend(dozzle_notes)
                 setup.write_env_file(setup.ENV_FILE, values)
                 res = subprocess.run(
@@ -1148,7 +1300,6 @@ def make_handler(csrf_token: str, server_ref: list[ThreadingHTTPServer], bound_h
                     )
                     return
 
-                enabled = setup.parse_profiles(values.get("COMPOSE_PROFILES", ""))
                 with contextlib.redirect_stdout(buf):
                     npm_ok = setup.wire_nginx_proxy_manager(
                         npm_url=os.environ.get("NPM_URL", "http://127.0.0.1:81"),
@@ -1157,6 +1308,7 @@ def make_handler(csrf_token: str, server_ref: list[ThreadingHTTPServer], bound_h
                         domain=values["LOCAL_DOMAIN"],
                         enabled_profiles=enabled,
                         ha_upstream_host=values.get("HA_UPSTREAM_HOST", "homeassistant"),
+                        auth_mode=values.get("AUTH_MODE", "simple"),
                     )
                 self._send_json(
                     HTTPStatus.OK,
@@ -1177,6 +1329,7 @@ def make_handler(csrf_token: str, server_ref: list[ThreadingHTTPServer], bound_h
                         domain=env.get("LOCAL_DOMAIN", "home.lan"),
                         enabled_profiles=enabled,
                         ha_upstream_host=env.get("HA_UPSTREAM_HOST", "homeassistant"),
+                        auth_mode=env.get("AUTH_MODE", "simple"),
                     )
                 self._send_json(HTTPStatus.OK, {"ok": ok, "log": strip_ansi(buf.getvalue())})
                 return

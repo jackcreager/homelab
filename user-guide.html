@@ -849,12 +849,13 @@
   <main class="container">
     <!-- Hero -->
     <section class="hero" aria-label="Overview">
-      <div class="hero-badge">All-in-One Docker Compose Stack &bull; 17 Core + 9 Optional Add-On Profiles</div>
+      <div class="hero-badge">100% Bespoke Docker Compose Stack &bull; 24 Selectable Apps &bull; Simple or Hardened Logins</div>
       <h1>Smart Home Box User Guide</h1>
       <p>
-        Everything running inside your <code>homelab</code> folder—17 core containers that start automatically
-        plus 9 pre-wired optional add-on apps (off by default, 0 MB RAM until enabled via <code>setup.py --apps</code>),
-        all connected on <code>172.30.0.0/24</code> with zero router port forwarding.
+        Pick the exact apps you want inside your <code>homelab</code> folder—every single app uses Docker Compose
+        profiles (<strong>0 MB RAM</strong> until selected), supports <strong>Simple / Internal-Only</strong>
+        (no unnecessary logins) or <strong>Hardened</strong> mode, and connects over <code>172.30.0.0/24</code>
+        with zero router port forwarding.
       </p>
       <div class="hero-actions">
         <a class="hero-btn" href="#everyday">Everyday User Guide (Start Here)</a>
@@ -864,20 +865,20 @@
       </div>
       <div class="hero-stats">
         <div class="stat-box">
-          <div class="stat-num">17 Core + 9 Add-Ons</div>
-          <div class="stat-lbl">Optional apps stay OFF until you enable them</div>
+          <div class="stat-num">24 Bespoke Apps</div>
+          <div class="stat-lbl">Every app stays OFF (0 MB) until you pick it</div>
         </div>
         <div class="stat-box">
-          <div class="stat-num">172.30.0.0/24</div>
-          <div class="stat-lbl">Pinned <code>smarthome</code> bridge network</div>
+          <div class="stat-num">Simple or Hardened</div>
+          <div class="stat-lbl">Skip optional logins on a private home LAN</div>
         </div>
         <div class="stat-box">
           <div class="stat-num">Zero Port Forwarding</div>
           <div class="stat-lbl">Private Tailscale VPN + encrypted RustDesk</div>
         </div>
         <div class="stat-box">
-          <div class="stat-num">OS-Agnostic</div>
-          <div class="stat-lbl">macOS, Windows &amp; Linux via <code>setup.py</code></div>
+          <div class="stat-num">Any OS &amp; Server</div>
+          <div class="stat-lbl">Auto-installers for Linux, macOS &amp; Windows (Docker Desktop optional)</div>
         </div>
       </div>
     </section>
@@ -1076,8 +1077,8 @@
     <section id="apps">
       <div class="section-head">
         <div>
-          <h2>App Directory (16 Core Apps + 9 Optional Add-Ons)</h2>
-          <p class="section-sub">Core apps start automatically. Optional Add-Ons stay OFF (0 MB RAM) until enabled via <code>python3 setup.py --apps</code> or toggled in Portainer.</p>
+          <h2>App Directory (24 Bespoke Apps — Pick Only What You Want)</h2>
+          <p class="section-sub">Every app is individually selectable in <code>python3 setup.py --web</code> or <code>python3 setup.py</code> (0 MB RAM while disabled), with Simple (internal-only, minimal logins) or Hardened login modes.</p>
         </div>
       </div>
 
@@ -1112,7 +1113,7 @@
           </p>
           <div class="how-box">
             <strong>How It Works in This Stack</strong>
-            Pre-configured in <code>data/homeassistant/configuration.yaml</code> to trust Docker (<code>172.16.0.0/12</code>, <code>172.30.0.0/24</code>) and Tailscale (<code>100.64.0.0/10</code>) proxies. On Linux, <code>setup.py</code> enables <code>docker-compose.ha-host.yml</code> (<code>network_mode: host</code>) for full LAN mDNS/SSDP/Matter/HomeKit discovery while NPM proxies via <code>host.docker.internal:8123</code>.
+            Pre-configured in <code>data/homeassistant/configuration.yaml</code> to trust Nginx Proxy Manager (<code>172.30.0.100</code>), Docker host-gateway (<code>172.17.0.1</code>), and Tailscale (<code>100.64.0.0/10</code>). On Linux, <code>setup.py</code> enables <code>docker-compose.ha-host.yml</code> (<code>network_mode: host</code>) for full LAN mDNS/SSDP/Matter/HomeKit discovery while NPM proxies via <code>host.docker.internal:8123</code>.
           </div>
           <div class="meta-row">
             <span class="meta-chip">Port 8123</span>
@@ -1436,7 +1437,7 @@
           </p>
           <div class="how-box">
             <strong>How It Works in This Stack</strong>
-            Owns host ports <code>80</code>/<code>443</code> at static IP <code>172.30.0.100</code>. Both <code>setup.py</code> and <code>start.sh</code>/<code>start.ps1</code> automatically log into its API and register all 8 WebSocket-enabled proxy routes.
+            Owns host ports <code>80</code>/<code>443</code> at static IP <code>172.30.0.100</code>. When enabled, <code>setup.py</code> automatically rotates its default login and registers WebSocket-enabled proxy routes for all your selected apps.
           </div>
           <div class="meta-row">
             <span class="meta-chip">Static IP: 172.30.0.100</span>
@@ -1518,7 +1519,7 @@
           </p>
           <div class="how-box">
             <strong>How It Works in This Stack</strong>
-            Mounts <code>/var/run/docker.sock:ro</code> for native Docker container health checks, and can ping every HTTP app plus TCP ports <code>rustdesk-hbbs:21116</code> and <code>rustdesk-hbbr:21117</code> over the internal bridge.
+            Connects to the read-only <code>docker-socket-proxy</code> (<code>http://docker-socket-proxy:2375</code>) for Docker checks, and monitors HTTP/TCP apps over the bridge. In <strong>Simple mode</strong>, toggle <em>Settings &rarr; Security &rarr; Disable Auth</em> in 1 click for no-login LAN access.
           </div>
           <div class="meta-row">
             <span class="meta-chip">Port 3001</span>
@@ -1559,7 +1560,7 @@
           </p>
           <div class="how-box">
             <strong>How It Works in This Stack</strong>
-            Mounts your shared <code>MEDIA_PATH</code> directly to <code>/srv</code> so anything uploaded appears immediately in Jellyfin. First-boot random admin password is printed by <code>setup.py</code> (or <code>docker logs filebrowser</code>).
+            Mounts your shared <code>MEDIA_PATH</code> directly to <code>/srv</code> so anything uploaded appears immediately in Jellyfin. In <strong>Simple mode</strong>, opens with no login (<code>FB_NOAUTH=true</code>); in <strong>Hardened mode</strong>, generates a random first-boot admin password.
           </div>
           <div class="meta-row">
             <span class="meta-chip">Port 8085</span>
@@ -1600,7 +1601,7 @@
           </p>
           <div class="how-box">
             <strong>How It Works in This Stack</strong>
-            Pre-tuned for an 8 GB RAM NUC (<code>JAVA_OPTS=-Xmx768m</code>, <code>mem_limit: 1536m</code>) with no login friction on your private LAN/Tailscale network.
+            Pre-tuned for an 8 GB RAM NUC (<code>JAVA_OPTS=-Xmx768m</code>, <code>mem_limit: 1536m</code>). Runs with no login in <strong>Simple mode</strong> (<code>STIRLING_ENABLE_SECURITY=false</code>), or enables logins in <strong>Hardened mode</strong>.
           </div>
           <div class="meta-row">
             <span class="meta-chip">Port 8086</span>
@@ -1682,7 +1683,7 @@
           </p>
           <div class="how-box">
             <strong>How It Works in This Stack</strong>
-            Connects to the read-only <code>docker-socket-proxy</code> (<code>POST=0</code>, <code>EXEC=0</code>) with bcrypt login auto-provisioned by <code>setup.py</code> (stays loopback-only until auth is active) and analytics disabled (<code>DOZZLE_NO_ANALYTICS=true</code>).
+            Connects to the read-only <code>docker-socket-proxy</code> (<code>POST=0</code>, <code>EXEC=0</code>) with analytics disabled. Opens with no login in <strong>Simple mode</strong>; in <strong>Hardened mode</strong>, <code>setup.py</code> auto-provisions bcrypt login (<code>data/dozzle/users.yml</code>).
           </div>
           <div class="meta-row">
             <span class="meta-chip">Port 8888</span>
@@ -1723,7 +1724,7 @@
           </p>
           <div class="how-box">
             <strong>How It Works in This Stack</strong>
-            Pre-configured with <code>DIUN_PROVIDERS_DOCKER_WATCHBYDEFAULT=true</code> to watch all 17 containers daily at 8:00 AM. Add a Discord or Ntfy webhook in <code>.env</code> to receive push notifications.
+            Pre-configured with <code>DIUN_PROVIDERS_DOCKER_WATCHBYDEFAULT=true</code> via read-only <code>docker-socket-proxy</code> to watch all your selected containers daily at 8:00 AM. Add a Discord or Ntfy webhook in <code>.env</code> for push alerts.
           </div>
           <div class="meta-row">
             <span class="meta-chip">Background Daemon</span>
@@ -1882,8 +1883,8 @@
             Document scanner &amp; searchable archive for receipts, tax papers, warranties, and manuals—with automatic OCR text recognition and tagging.
           </p>
           <div class="how-box">
-            <strong>Optional Profile: <code>paperless</code> (2 containers, ~400 MB RAM)</strong>
-            OFF by default. Drop PDFs or scans into <code>./data/paperless/consume</code> for automatic OCR. <code>setup.py --apps</code> auto-generates your secret key &amp; admin password.
+            <strong>Profile: <code>paperless</code> (2 containers, ~400 MB RAM)</strong>
+            Drop PDFs or scans into <code>./data/paperless/consume</code> for automatic OCR. In <strong>Simple mode</strong>, <code>PAPERLESS_AUTO_LOGIN_USERNAME=admin</code> opens straight in with no login screen; in <strong>Hardened mode</strong>, uses an auto-generated password.
           </div>
           <div class="meta-row">
             <span class="meta-chip">Port 8010</span>
@@ -1923,8 +1924,8 @@
             Local MQTT broker and Zigbee hub that lets Home Assistant talk directly to thousands of Zigbee bulbs, plugs, and sensors without cloud hubs.
           </p>
           <div class="how-box">
-            <strong>Optional Profile: <code>zigbee</code> (2 containers, ~90 MB RAM)</strong>
-            Pre-wired in <code>data/mosquitto/config/mosquitto.conf</code> and <code>data/zigbee2mqtt/configuration.yaml</code>. Point Home Assistant MQTT integration to <code>mosquitto:1883</code>.
+            <strong>Profile: <code>zigbee</code> (2 containers, ~90 MB RAM)</strong>
+            Pre-wired in <code>data/mosquitto/config/mosquitto.conf</code> (loopback <code>127.0.0.1:1883</code> + bridge) and <code>data/zigbee2mqtt/configuration.yaml</code>. Point Home Assistant MQTT to <code>127.0.0.1:1883</code> (Linux host mode) or <code>mosquitto:1883</code> (bridge). No UI login in <strong>Simple mode</strong>; auto-generated token in <strong>Hardened mode</strong>.
           </div>
           <div class="meta-row">
             <span class="meta-chip">UI :8081 &bull; MQTT :1883</span>
@@ -1966,8 +1967,8 @@
             Local AI security camera NVR with real-time person, car, and package detection, 24/7 recording, and deep Home Assistant notification triggers.
           </p>
           <div class="how-box">
-            <strong>Optional Profile: <code>frigate</code> (+ auto-starts Mosquitto)</strong>
-            Starter config in <code>data/frigate/config/config.yml</code> is pre-wired to <code>mosquitto:1883</code>. Authenticated HTTPS UI runs on <code>:8971</code> (unauthenticated <code>:5000</code> is loopback-only for Home Assistant). Uncomment Intel QuickSync <code>/dev/dri</code> or USB Coral TPU in <code>docker-compose.yml</code> on Linux.
+            <strong>Profile: <code>frigate</code> (+ auto-starts Mosquitto)</strong>
+            Starter config in <code>data/frigate/config/config.yml</code> is pre-wired to <code>mosquitto:1883</code>. In <strong>Simple mode</strong>, opens directly on <code>:5000</code> with no login; in <strong>Hardened mode</strong>, <code>:5000</code> is loopback-only and users access authenticated HTTPS <code>:8971</code>. Uncomment Intel QuickSync <code>/dev/dri</code> or Coral TPU on Linux.
           </div>
           <div class="meta-row">
             <span class="meta-chip">HTTPS :8971 &bull; Loopback :5000 &bull; 8554, 8555</span>
@@ -2164,7 +2165,7 @@
           <rect x="278" y="156" width="190" height="74" rx="11" fill="#162033" stroke="#38bdf8" stroke-width="1.4" />
           <text x="294" y="182" fill="#f1f5f9" font-size="13.5" font-weight="700">Nginx Proxy Manager</text>
           <text x="294" y="202" fill="#38bdf8" font-size="11.5">172.30.0.100 &bull; :80 / :443</text>
-          <text x="294" y="218" fill="#94a3b8" font-size="11">Routes all 8 Web UIs</text>
+          <text x="294" y="218" fill="#94a3b8" font-size="11">Routes selected *.home.lan UIs</text>
 
           <rect x="278" y="254" width="190" height="86" rx="11" fill="#162033" stroke="#34d399" stroke-width="1.4" />
           <text x="294" y="280" fill="#f1f5f9" font-size="13.5" font-weight="700">Tailscale Router</text>
@@ -2175,7 +2176,7 @@
           <!-- Right Services Column 1 -->
           <rect x="530" y="62" width="185" height="58" rx="10" fill="#162033" stroke="#38bdf8" stroke-width="1.2" />
           <text x="544" y="86" fill="#f1f5f9" font-size="13" font-weight="700">Home Assistant</text>
-          <text x="544" y="106" fill="#94a3b8" font-size="11.5">homeassistant:8123</text>
+          <text x="544" y="106" fill="#94a3b8" font-size="11.5">host.docker.internal / :8123</text>
 
           <rect x="530" y="136" width="185" height="58" rx="10" fill="#162033" stroke="#a78bfa" stroke-width="1.2" />
           <text x="544" y="160" fill="#f1f5f9" font-size="13" font-weight="700">Jellyfin Media</text>
@@ -2224,84 +2225,80 @@
       <div class="section-head">
         <div>
           <h2>Quick Start</h2>
-          <p class="section-sub">Use the OS-agnostic interactive wizard (<code>setup.py</code>) to configure <code>.env</code>, start all 17 containers, and auto-wire everything.</p>
+          <p class="section-sub">Zero prerequisites needed — automatic installers check/install Python &amp; Docker (<strong>Docker Desktop is optional</strong>), then launch the bespoke setup wizard.</p>
         </div>
       </div>
 
       <div class="panel">
         <div class="tabs" role="tablist">
-          <button class="tab-btn active" data-tab="os-ssh-nuc" type="button">Fresh Linux / NUC (SSH)</button>
+          <button class="tab-btn active" data-tab="os-ssh-nuc" type="button">Fresh Linux / NUC (Headless)</button>
           <button class="tab-btn" data-tab="os-mac-linux" type="button">macOS / Linux (Local)</button>
           <button class="tab-btn" data-tab="os-windows" type="button">Windows</button>
           <button class="tab-btn" data-tab="os-flags" type="button">Useful Flags &amp; Commands</button>
         </div>
 
         <div class="tab-pane active" id="os-ssh-nuc">
-          <p><strong>1-Command Fresh Ubuntu/Debian NUC Setup over SSH</strong> (installs Docker, fixes Port 53, enables IP forwarding, clones <code>jackcreager/homelab</code>, and starts the Web Setup Wizard):</p>
+          <p><strong>1-Command Fresh Ubuntu/Debian Headless Server Setup over SSH</strong> (installs headless Docker Engine + Compose v2 — no Docker Desktop, fixes Port 53, enables IP forwarding, clones <code>jackcreager/homelab</code>, and starts the Web Setup Wizard):</p>
           <div class="code-wrap">
-            <pre># 1. From your laptop, SSH into the NUC with a secure local tunnel:
-ssh -L 8765:127.0.0.1:8765 user@&lt;NUC-IP&gt;
+            <pre># 1. From your laptop, SSH into your Linux server/NUC with a secure local tunnel:
+ssh -L 8765:127.0.0.1:8765 user@&lt;SERVER-IP&gt;
 
-# 2. On the NUC, run the 1-command bootstrap + Web Setup Wizard:
+# 2. On the server, run the 1-command bootstrap + Web Setup Wizard:
 curl -fsSL https://raw.githubusercontent.com/jackcreager/homelab/main/bootstrap.sh | bash -s -- --web
 
 # 3. Open http://127.0.0.1:8765 in your laptop's browser!</pre>
             <button class="copy-btn" type="button">Copy</button>
           </div>
-          <p>Prefer pure terminal setup over SSH? Run <code>bootstrap.sh</code> without <code>--web</code>, then <code>cd ~/homelab &amp;&amp; python3 setup.py</code>.</p>
+          <p>Already cloned the repo on Linux? Run <code>bash install.sh --headless</code> (or <code>bash install.sh --cli</code> for terminal-only setup).</p>
         </div>
 
         <div class="tab-pane" id="os-mac-linux">
-          <p>Launch the <strong>Web Setup Wizard</strong> in your browser (recommended, zero pip installs) or use the terminal wizard:</p>
+          <p><strong>No Python or Docker installed yet?</strong> Double-click <code>install.command</code> in macOS Finder, or run <code>install.sh</code> — lets you pick <strong>Headless Colima + Docker Engine</strong> (no GUI/account) or <strong>Docker Desktop</strong> on macOS, and uses headless Docker Engine on Linux:</p>
           <div class="code-wrap">
             <pre>cd homelab
-python3 setup.py --web   # Opens browser UI at http://127.0.0.1:8765
-# or terminal mode:
-python3 setup.py</pre>
+bash install.sh              # Checks/installs Python &amp; Docker, opens Browser UI
+# Headless server / Mac Mini (skip Docker Desktop, use Colima/Engine):
+bash install.sh --headless
+# Terminal wizard instead of browser UI:
+bash install.sh --cli</pre>
             <button class="copy-btn" type="button">Copy</button>
           </div>
-          <p>Or, if you already edited <code>.env</code> manually, launch &amp; wire with:</p>
-          <div class="code-wrap">
-            <pre>./start.sh</pre>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
+          <p>Already have Python 3 &amp; Docker running? Launch directly with <code>python3 setup.py --web</code>, <code>python3 setup.py</code>, or <code>./start.sh</code>.</p>
         </div>
 
         <div class="tab-pane" id="os-windows">
-          <p>Launch the <strong>Web Setup Wizard</strong> in your browser or use the terminal wizard in PowerShell / Command Prompt:</p>
+          <p><strong>No Python or Docker installed yet?</strong> Double-click <code>install.bat</code> in Explorer (or run <code>.\install.ps1</code> in PowerShell) — installs Python 3.12 via <code>winget</code> and lets you pick <strong>Docker Desktop</strong> OR <strong>Headless Docker Engine in WSL2 Ubuntu</strong>:</p>
           <div class="code-wrap">
             <pre>cd homelab
-python setup.py --web    # Opens browser UI at http://127.0.0.1:8765
-# or terminal mode:
-python setup.py</pre>
+.\install.ps1                # Checks/installs Python &amp; Docker, opens Browser UI
+# Headless WSL2 Docker Engine (no Docker Desktop):
+.\install.ps1 --headless
+# Terminal wizard instead of browser UI:
+.\install.ps1 --cli</pre>
             <button class="copy-btn" type="button">Copy</button>
           </div>
-          <p>Or, if you already edited <code>.env</code> manually, launch &amp; wire in PowerShell with:</p>
-          <div class="code-wrap">
-            <pre>.\start.ps1</pre>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
+          <p>Already have Python 3 &amp; Docker running? Run <code>python setup.py --web</code>, <code>python setup.py</code>, or <code>.\start.ps1</code>.</p>
         </div>
 
         <div class="tab-pane" id="os-flags">
-          <p>Handy commands anytime you update <code>.env</code> or want to check status:</p>
+          <p>Handy commands anytime you want to add/remove apps, switch login modes, or back up:</p>
           <div class="code-wrap">
-            <pre># Launch browser-based local Web Setup Wizard (127.0.0.1:8765)
+            <pre># Universal prerequisite installer (Windows: .\install.ps1)
+bash install.sh [--web | --cli | --headless | --desktop | --apps]
+
+# Launch browser-based bespoke Web Setup Wizard (127.0.0.1:8765)
 python3 setup.py --web
 
-# Toggle optional add-on apps (COMPOSE_PROFILES) on/off anytime &amp; apply immediately
+# Pick / toggle any of the 24 apps anytime &amp; apply immediately
 python3 setup.py --apps
 
-# Only walk through .env configuration (don't start containers yet)
-python3 setup.py --configure-only
-
-# Re-wire Nginx Proxy Manager hosts &amp; print Tailscale IP + RustDesk public key
+# Re-wire Nginx Proxy Manager hosts &amp; print live URLs / keys
 python3 setup.py --connect-only
 
-# Create a timestamped backup archive (.env, compose, and ./data without Jellyfin cache)
+# Create a chmod-600 timestamped backup archive in ./backups/
 python3 setup.py --backup
 
-# Update all container images and recreate changed containers
+# Update your selected container images
 docker compose pull &amp;&amp; docker compose up -d --remove-orphans</pre>
             <button class="copy-btn" type="button">Copy</button>
           </div>
@@ -2396,9 +2393,9 @@ docker compose pull &amp;&amp; docker compose up -d --remove-orphans</pre>
           <h3>Uptime Kuma Internal Monitors</h3>
           <p>Add monitors in <a data-url-tpl="http://{HOST_IP}:3001" target="_blank" rel="noopener">Uptime Kuma (:3001)</a> using internal Docker hostnames so checks never leave the box:</p>
           <div class="code-wrap">
-            <pre># HTTP(s) Monitors
+            <pre># HTTP(s) Monitors (add only the apps you selected)
 http://homepage:3000
-http://homeassistant:8123
+http://host.docker.internal:8123   # Linux host mode (or http://homeassistant:8123 in bridge mode)
 http://jellyfin:8096/health
 http://iptv:8080
 http://filebrowser:80
