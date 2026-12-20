@@ -92,6 +92,7 @@ def build_state() -> dict:
             "detected_ip": detected_ip or "",
             "detected_cidr": detected_cidr or "",
             "detected_tz": detected_tz,
+            "has_linux_igpu": setup.has_linux_igpu(),
         },
         "env": {
             "TZ": env.get("TZ") or detected_tz,
@@ -100,6 +101,7 @@ def build_state() -> dict:
             "AUTH_MODE": auth_mode,
             "HA_NETWORK_MODE": ha_mode,
             "HA_HOST_NETWORK": ha_mode.lower() == "host",
+            "ENABLE_LINUX_IGPU": str(env.get("ENABLE_LINUX_IGPU", "false")).lower() in ("true", "1", "yes"),
             "MEDIA_PATH": env.get("MEDIA_PATH") or "./media",
             "PIHOLE_PASSWORD": env.get("PIHOLE_PASSWORD") or "changeme-pihole-password",
             "PIHOLE_UPSTREAM_DNS": env.get("PIHOLE_UPSTREAM_DNS") or "1.1.1.1;9.9.9.9",
@@ -112,9 +114,14 @@ def build_state() -> dict:
             "TS_EXIT_NODE": "--advertise-exit-node" in (env.get("TS_EXTRA_ARGS") or ""),
             "TS_EXTRA_ARGS": env.get("TS_EXTRA_ARGS") or "",
             "RUSTDESK_RELAY_HOST": env.get("RUSTDESK_RELAY_HOST") or "",
+            "BESZEL_KEY": env.get("BESZEL_KEY") or "",
+            "BESZEL_TOKEN": env.get("BESZEL_TOKEN") or "",
             "COMPOSE_PROFILES": ",".join(enabled_profiles),
             "IMMICH_UPLOAD_PATH": env.get("IMMICH_UPLOAD_PATH") or "./data/immich/library",
-            "VAULTWARDEN_SIGNUPS": env.get("VAULTWARDEN_SIGNUPS") or "true",
+            "VAULTWARDEN_SIGNUPS": str(env.get("VAULTWARDEN_SIGNUPS", "true")).lower() != "false",
+            "MEALIE_ALLOW_SIGNUP": str(env.get("MEALIE_ALLOW_SIGNUP", "true")).lower() != "false",
+            "PAPERLESS_OCR_LANGUAGE": env.get("PAPERLESS_OCR_LANGUAGE") or "eng",
+            "ZIGBEE_DEVICE": env.get("ZIGBEE_DEVICE") or "/dev/ttyACM0",
             "DIUN_SCHEDULE": env.get("DIUN_SCHEDULE") or "0 8 * * *",
             "DIUN_DISCORD_WEBHOOK": env.get("DIUN_DISCORD_WEBHOOK") or "",
             "DIUN_NTFY_ENDPOINT": env.get("DIUN_NTFY_ENDPOINT") or "https://ntfy.sh",
@@ -169,7 +176,7 @@ def validate_and_save_payload(payload: dict) -> tuple[bool, list[str], dict[str,
     rd_relay = _clean(payload, "RUSTDESK_RELAY_HOST")
     create_media = bool(payload.get("CREATE_MEDIA_DIR", True))
     ha_host_network = bool(payload.get("HA_HOST_NETWORK", setup.default_ha_network_mode() == "host"))
-    ha_net_env = setup.resolve_ha_network_env("host" if ha_host_network else "bridge", profiles)
+    enable_linux_igpu = bool(payload.get("ENABLE_LINUX_IGPU", False))
 
     ip_err = setup.validate_ipv4(host_ip)
     if ip_err:
@@ -206,7 +213,8 @@ def validate_and_save_payload(payload: dict) -> tuple[bool, list[str], dict[str,
             "HOST_IP": host_ip,
             "LOCAL_DOMAIN": local_domain,
             "AUTH_MODE": auth_mode,
-            **ha_net_env,
+            "HA_NETWORK_MODE": "host" if ha_host_network else "bridge",
+            "ENABLE_LINUX_IGPU": "true" if enable_linux_igpu else "false",
             "MEDIA_PATH": media_path,
             "PIHOLE_PASSWORD": pihole_pw or values.get("PIHOLE_PASSWORD", "changeme-pihole-password"),
             "PIHOLE_UPSTREAM_DNS": pihole_upstreams,
@@ -222,12 +230,24 @@ def validate_and_save_payload(payload: dict) -> tuple[bool, list[str], dict[str,
         }
     )
 
+    if "BESZEL_KEY" in payload:
+        values["BESZEL_KEY"] = _clean(payload, "BESZEL_KEY")
+    if "BESZEL_TOKEN" in payload:
+        values["BESZEL_TOKEN"] = _clean(payload, "BESZEL_TOKEN")
     if payload.get("IMMICH_UPLOAD_PATH"):
         values["IMMICH_UPLOAD_PATH"] = _clean(payload, "IMMICH_UPLOAD_PATH")
     if "VAULTWARDEN_SIGNUPS" in payload:
         values["VAULTWARDEN_SIGNUPS"] = (
             "true" if _clean(payload, "VAULTWARDEN_SIGNUPS").lower() in ("true", "1", "yes") else "false"
         )
+    if "MEALIE_ALLOW_SIGNUP" in payload:
+        values["MEALIE_ALLOW_SIGNUP"] = (
+            "true" if _clean(payload, "MEALIE_ALLOW_SIGNUP").lower() in ("true", "1", "yes") else "false"
+        )
+    if payload.get("PAPERLESS_OCR_LANGUAGE"):
+        values["PAPERLESS_OCR_LANGUAGE"] = _clean(payload, "PAPERLESS_OCR_LANGUAGE")
+    if payload.get("ZIGBEE_DEVICE"):
+        values["ZIGBEE_DEVICE"] = _clean(payload, "ZIGBEE_DEVICE")
     if payload.get("DIUN_SCHEDULE"):
         values["DIUN_SCHEDULE"] = _clean(payload, "DIUN_SCHEDULE")
     if "DIUN_DISCORD_WEBHOOK" in payload:
@@ -237,16 +257,10 @@ def validate_and_save_payload(payload: dict) -> tuple[bool, list[str], dict[str,
     if "DIUN_NTFY_TOPIC" in payload:
         values["DIUN_NTFY_TOPIC"] = _clean(payload, "DIUN_NTFY_TOPIC")
 
+    setup.resolve_compose_env(values, profiles)
     notes = setup.apply_auth_mode_env(auth_mode, values, profiles)
+    notes.extend(setup.ensure_app_directories(values, profiles, create_media=create_media))
     notes.extend(setup.write_diun_env_file(values, profiles))
-
-    if create_media and (setup.MEDIA_CONSUMERS & profile_set):
-        media_dir = Path(media_path)
-        if not media_dir.is_absolute():
-            media_dir = setup.STACK_DIR / media_dir
-        if not media_dir.exists():
-            media_dir.mkdir(parents=True, exist_ok=True)
-            notes.append(f"Created media directory: {media_dir}")
 
     setup.write_env_file(setup.ENV_FILE, values)
     notes.append(f"Saved {len(profiles)} selected app(s) ({auth_mode} mode) to {setup.ENV_FILE.name}")
@@ -625,6 +639,14 @@ WEB_HTML = r"""<!DOCTYPE html>
           </label>
           <small id="haNetHint">Lets Home Assistant auto-discover LAN smart devices (mDNS, SSDP/UPnP, Matter, HomeKit, Sonos, Cast, Shelly, Hue, ESPHome). Recommended ON for Linux; keep OFF on macOS/Windows Docker Desktop.</small>
         </div>
+        <div class="field" id="fieldLinuxIgpu" style="grid-column: 1 / -1;">
+          <label>Linux GPU Hardware Acceleration (Jellyfin / Frigate)</label>
+          <label class="check-row">
+            <input id="f_ENABLE_LINUX_IGPU" type="checkbox" />
+            <span>Pass <code>/dev/dri</code> into Jellyfin &amp; Frigate via <code>docker-compose.igpu.yml</code> (Intel QuickSync / AMD VA-API)</span>
+          </label>
+          <small id="igpuHint">Greatly reduces CPU usage for video transcoding and camera decoding on Linux mini-PCs/NUCs.</small>
+        </div>
       </div>
     </section>
 
@@ -714,6 +736,39 @@ WEB_HTML = r"""<!DOCTYPE html>
           <label for="f_DIUN_NTFY_ENDPOINT">Diun ntfy Server URL</label>
           <input id="f_DIUN_NTFY_ENDPOINT" type="text" placeholder="https://ntfy.sh" />
           <small>Default <code>https://ntfy.sh</code>, or your own self-hosted ntfy endpoint.</small>
+        </div>
+        <div class="field" id="grpBeszelKey">
+          <label for="f_BESZEL_KEY">Beszel Agent Public Key (Optional on 1st Boot)</label>
+          <input id="f_BESZEL_KEY" type="text" placeholder="Paste after Add System in Beszel :8090" />
+          <small>In Beszel (:8090) &rarr; <strong>Add System</strong> &rarr; Host/IP <code>/beszel_socket/beszel.sock</code>, then paste KEY here &amp; Save/Launch.</small>
+        </div>
+        <div class="field" id="grpBeszelToken">
+          <label for="f_BESZEL_TOKEN">Beszel Agent Token (Optional)</label>
+          <div class="input-row">
+            <input id="f_BESZEL_TOKEN" type="password" placeholder="Paste Beszel token if shown" />
+            <button class="btn sm toggle-pw" data-target="f_BESZEL_TOKEN" type="button">Show</button>
+          </div>
+          <small>Optional companion token shown alongside your Beszel public key.</small>
+        </div>
+        <div class="field" id="grpImmichPath">
+          <label for="f_IMMICH_UPLOAD_PATH">Immich Photo Library Path (IMMICH_UPLOAD_PATH)</label>
+          <input id="f_IMMICH_UPLOAD_PATH" type="text" placeholder="./data/immich/library" />
+          <small>Point to a large/external drive (e.g. <code>/mnt/photos</code>) or keep <code>./data/immich/library</code> (auto-created).</small>
+        </div>
+        <div class="field" id="grpZigbeeDev">
+          <label for="f_ZIGBEE_DEVICE">Zigbee Coordinator (USB Path or PoE Address)</label>
+          <input id="f_ZIGBEE_DEVICE" type="text" placeholder="/dev/ttyACM0 or tcp://192.168.1.50:6638" />
+          <small>Linux USB sticks (<code>/dev/...</code>) auto-load <code>docker-compose.zigbee-usb.yml</code>; PoE coordinators (<code>tcp://...</code>) need no USB mount.</small>
+        </div>
+        <div class="field" id="grpPaperlessLang">
+          <label for="f_PAPERLESS_OCR_LANGUAGE">Paperless-ngx OCR Language(s)</label>
+          <input id="f_PAPERLESS_OCR_LANGUAGE" type="text" placeholder="eng" />
+          <small>3-letter Tesseract code(s), e.g. <code>eng</code>, <code>deu</code>, <code>spa</code>, <code>fra</code>, or <code>eng+spa</code>. Auto-creates <code>data/paperless/consume</code>.</small>
+        </div>
+        <div class="field" id="grpSignups">
+          <label>Account Signup Locks</label>
+          <label class="check-row" id="rowVwSignups"><input id="f_VAULTWARDEN_SIGNUPS" type="checkbox" checked /> Allow new Vaultwarden account signups (uncheck after onboarding)</label>
+          <label class="check-row" id="rowMealieSignups"><input id="f_MEALIE_ALLOW_SIGNUP" type="checkbox" checked /> Allow new Mealie account signups (uncheck after onboarding)</label>
         </div>
       </div>
     </section>
@@ -840,9 +895,17 @@ WEB_HTML = r"""<!DOCTYPE html>
       const hasTs = selectedProfiles.has("tailscale");
       const hasRd = selectedProfiles.has("rustdesk");
       const hasDiun = selectedProfiles.has("diun");
+      const hasBeszel = selectedProfiles.has("beszel");
+      const hasImmich = selectedProfiles.has("immich");
+      const hasZigbee = selectedProfiles.has("zigbee");
+      const hasPaperless = selectedProfiles.has("paperless");
+      const hasVw = selectedProfiles.has("vaultwarden");
+      const hasMealie = selectedProfiles.has("mealie");
+      const showIgpu = (selectedProfiles.has("jellyfin") || selectedProfiles.has("frigate")) && STATE && STATE.system.os === "Linux";
 
       document.getElementById("fieldMediaPath").classList.toggle("hidden", !hasMedia);
       document.getElementById("fieldHaHost").classList.toggle("hidden", !hasHa);
+      document.getElementById("fieldLinuxIgpu").classList.toggle("hidden", !showIgpu);
       document.getElementById("fieldLocalDomain").classList.toggle("hidden", !hasDomain);
 
       document.getElementById("grpPiholePw").classList.toggle("hidden", !hasPihole);
@@ -857,8 +920,16 @@ WEB_HTML = r"""<!DOCTYPE html>
       document.getElementById("grpDiunDiscord").classList.toggle("hidden", !hasDiun);
       document.getElementById("grpDiunNtfy").classList.toggle("hidden", !hasDiun);
       document.getElementById("grpDiunNtfyUrl").classList.toggle("hidden", !hasDiun);
+      document.getElementById("grpBeszelKey").classList.toggle("hidden", !hasBeszel);
+      document.getElementById("grpBeszelToken").classList.toggle("hidden", !hasBeszel);
+      document.getElementById("grpImmichPath").classList.toggle("hidden", !hasImmich);
+      document.getElementById("grpZigbeeDev").classList.toggle("hidden", !hasZigbee);
+      document.getElementById("grpPaperlessLang").classList.toggle("hidden", !hasPaperless);
+      document.getElementById("rowVwSignups").classList.toggle("hidden", !hasVw);
+      document.getElementById("rowMealieSignups").classList.toggle("hidden", !hasMealie);
+      document.getElementById("grpSignups").classList.toggle("hidden", !(hasVw || hasMealie));
 
-      const anyCreds = hasPihole || hasNpm || hasTs || hasRd || hasDiun;
+      const anyCreds = hasPihole || hasNpm || hasTs || hasRd || hasDiun || hasBeszel || hasImmich || hasZigbee || hasPaperless || hasVw || hasMealie;
       document.getElementById("noExtraCredsMsg").classList.toggle("hidden", anyCreds);
       document.getElementById("credGrid").classList.toggle("hidden", !anyCreds);
       document.getElementById("connectOnlyBtn").classList.toggle("hidden", !hasNpm);
@@ -1008,6 +1079,7 @@ WEB_HTML = r"""<!DOCTYPE html>
         LOCAL_DOMAIN: document.getElementById("f_LOCAL_DOMAIN").value,
         AUTH_MODE: currentAuthMode,
         HA_HOST_NETWORK: document.getElementById("f_HA_HOST_NETWORK").checked,
+        ENABLE_LINUX_IGPU: document.getElementById("f_ENABLE_LINUX_IGPU").checked,
         MEDIA_PATH: document.getElementById("f_MEDIA_PATH").value,
         CREATE_MEDIA_DIR: document.getElementById("f_CREATE_MEDIA_DIR").checked,
         PIHOLE_PASSWORD: document.getElementById("f_PIHOLE_PASSWORD").value,
@@ -1020,6 +1092,13 @@ WEB_HTML = r"""<!DOCTYPE html>
         TS_ROUTES: document.getElementById("f_TS_ROUTES").value,
         TS_EXIT_NODE: document.getElementById("f_TS_EXIT_NODE").checked,
         RUSTDESK_RELAY_HOST: document.getElementById("f_RUSTDESK_RELAY_HOST").value,
+        BESZEL_KEY: document.getElementById("f_BESZEL_KEY").value,
+        BESZEL_TOKEN: document.getElementById("f_BESZEL_TOKEN").value,
+        IMMICH_UPLOAD_PATH: document.getElementById("f_IMMICH_UPLOAD_PATH").value,
+        ZIGBEE_DEVICE: document.getElementById("f_ZIGBEE_DEVICE").value,
+        PAPERLESS_OCR_LANGUAGE: document.getElementById("f_PAPERLESS_OCR_LANGUAGE").value,
+        VAULTWARDEN_SIGNUPS: document.getElementById("f_VAULTWARDEN_SIGNUPS").checked,
+        MEALIE_ALLOW_SIGNUP: document.getElementById("f_MEALIE_ALLOW_SIGNUP").checked,
         DIUN_SCHEDULE: document.getElementById("f_DIUN_SCHEDULE").value,
         DIUN_DISCORD_WEBHOOK: document.getElementById("f_DIUN_DISCORD_WEBHOOK").value,
         DIUN_NTFY_TOPIC: document.getElementById("f_DIUN_NTFY_TOPIC").value,
@@ -1031,13 +1110,16 @@ WEB_HTML = r"""<!DOCTYPE html>
     function hydrateForm(state) {
       STATE = state;
       const e = state.env;
-      ["TZ","HOST_IP","LOCAL_DOMAIN","MEDIA_PATH","PIHOLE_PASSWORD","PIHOLE_UPSTREAM_DNS","NPM_EMAIL","NPM_PASSWORD","TS_HOSTNAME","TS_AUTHKEY","TS_ROUTES","RUSTDESK_RELAY_HOST","DIUN_SCHEDULE","DIUN_DISCORD_WEBHOOK","DIUN_NTFY_TOPIC","DIUN_NTFY_ENDPOINT"].forEach((k) => {
+      ["TZ","HOST_IP","LOCAL_DOMAIN","MEDIA_PATH","PIHOLE_PASSWORD","PIHOLE_UPSTREAM_DNS","NPM_EMAIL","NPM_PASSWORD","TS_HOSTNAME","TS_AUTHKEY","TS_ROUTES","RUSTDESK_RELAY_HOST","BESZEL_KEY","BESZEL_TOKEN","IMMICH_UPLOAD_PATH","ZIGBEE_DEVICE","PAPERLESS_OCR_LANGUAGE","DIUN_SCHEDULE","DIUN_DISCORD_WEBHOOK","DIUN_NTFY_TOPIC","DIUN_NTFY_ENDPOINT"].forEach((k) => {
         const el = document.getElementById("f_" + k);
         if (el) el.value = e[k] || "";
       });
       document.getElementById("f_PIHOLE_DNSSEC").checked = String(e.PIHOLE_DNSSEC).toLowerCase() !== "false";
       document.getElementById("f_TS_EXIT_NODE").checked = !!e.TS_EXIT_NODE;
       document.getElementById("f_HA_HOST_NETWORK").checked = !!e.HA_HOST_NETWORK;
+      document.getElementById("f_ENABLE_LINUX_IGPU").checked = !!e.ENABLE_LINUX_IGPU;
+      document.getElementById("f_VAULTWARDEN_SIGNUPS").checked = !!e.VAULTWARDEN_SIGNUPS;
+      document.getElementById("f_MEALIE_ALLOW_SIGNUP").checked = !!e.MEALIE_ALLOW_SIGNUP;
       currentAuthMode = e.AUTH_MODE === "hardened" ? "hardened" : "simple";
 
       selectedProfiles.clear();

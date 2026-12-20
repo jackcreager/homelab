@@ -40,11 +40,18 @@ STACK_DIR = Path(__file__).resolve().parent
 ENV_FILE = STACK_DIR / ".env"
 ENV_EXAMPLE = STACK_DIR / ".env.example"
 HA_HOST_COMPOSE_FILE = STACK_DIR / "docker-compose.ha-host.yml"
+ZIGBEE_USB_COMPOSE_FILE = STACK_DIR / "docker-compose.zigbee-usb.yml"
+IGPU_COMPOSE_FILE = STACK_DIR / "docker-compose.igpu.yml"
 RUSTDESK_PUBKEY_FILE = STACK_DIR / "data" / "rustdesk" / "id_ed25519.pub"
 
 DOCKER_SUBNET = "172.30.0.0/24"
 PIHOLE_STATIC_IP = "172.30.0.53"
 RUSTDESK_HBBS_STATIC_IP = "172.30.0.120"
+
+
+def has_linux_igpu() -> bool:
+    """Return True if running on Linux with a /dev/dri GPU device available."""
+    return platform.system() == "Linux" and Path("/dev/dri").exists()
 
 
 def default_ha_network_mode() -> str:
@@ -69,6 +76,70 @@ def resolve_ha_network_env(mode: str, enabled_profiles: list[str] | None = None)
         "COMPOSE_PATH_SEPARATOR": ":",
         "COMPOSE_FILE": "docker-compose.yml",
     }
+
+
+def resolve_compose_env(values: dict[str, str], enabled_profiles: list[str]) -> None:
+    """Assemble COMPOSE_FILE & hardware/serial env keys based ONLY on the user's selected apps."""
+    selected = set(enabled_profiles)
+    compose_files = ["docker-compose.yml"]
+
+    # 1. Home Assistant host networking override (only if homeassistant is selected + host mode)
+    ha_mode = "host" if str(values.get("HA_NETWORK_MODE", "bridge")).strip().lower() == "host" else "bridge"
+    values["HA_NETWORK_MODE"] = ha_mode
+    values["HA_UPSTREAM_HOST"] = "host.docker.internal" if ha_mode == "host" else "homeassistant"
+    if "homeassistant" in selected and ha_mode == "host":
+        compose_files.append("docker-compose.ha-host.yml")
+
+    # 2. Zigbee2MQTT USB dongle vs PoE coordinator (only if zigbee is selected)
+    zigbee_dev = sanitize_env_value(values.get("ZIGBEE_DEVICE", "/dev/ttyACM0")) or "/dev/ttyACM0"
+    values["ZIGBEE_DEVICE"] = zigbee_dev
+    if zigbee_dev.startswith("/dev/"):
+        values["ZIGBEE_SERIAL_PORT"] = "/dev/ttyACM0"
+        if "zigbee" in selected and platform.system() == "Linux":
+            compose_files.append("docker-compose.zigbee-usb.yml")
+    else:
+        # PoE / LAN coordinator (e.g. tcp://192.168.1.50:6638) — no USB device mount needed
+        values["ZIGBEE_SERIAL_PORT"] = zigbee_dev
+
+    # 3. Linux Intel QuickSync / AMD VA-API (/dev/dri) override (only if jellyfin or frigate is selected)
+    igpu_on = str(values.get("ENABLE_LINUX_IGPU", "false")).strip().lower() in ("true", "1", "yes")
+    values["ENABLE_LINUX_IGPU"] = "true" if igpu_on else "false"
+    if igpu_on and ({"jellyfin", "frigate"} & selected) and platform.system() == "Linux":
+        compose_files.append("docker-compose.igpu.yml")
+
+    values["COMPOSE_PATH_SEPARATOR"] = ":"
+    values["COMPOSE_FILE"] = ":".join(compose_files)
+
+
+def ensure_app_directories(values: dict[str, str], enabled_profiles: list[str], create_media: bool = True) -> list[str]:
+    """Pre-create user-owned host directories for selected apps so Docker doesn't create them as root."""
+    selected = set(enabled_profiles)
+    notes: list[str] = []
+
+    def _mk(p: Path, label: str) -> None:
+        if not p.exists():
+            p.mkdir(parents=True, exist_ok=True)
+            notes.append(f"Created {label}: {p}")
+
+    if create_media and (MEDIA_CONSUMERS & selected):
+        media_dir = Path(values.get("MEDIA_PATH") or "./media")
+        if not media_dir.is_absolute():
+            media_dir = STACK_DIR / media_dir
+        _mk(media_dir, "media directory")
+        if "audiobookshelf" in selected:
+            _mk(media_dir / "audiobooks", "Audiobookshelf folder")
+            _mk(media_dir / "podcasts", "Podcasts folder")
+
+    if "immich" in selected:
+        immich_dir = Path(values.get("IMMICH_UPLOAD_PATH") or "./data/immich/library")
+        if not immich_dir.is_absolute():
+            immich_dir = STACK_DIR / immich_dir
+        _mk(immich_dir, "Immich photo library")
+
+    if "paperless" in selected:
+        _mk(STACK_DIR / "data" / "paperless" / "consume", "Paperless consume inbox")
+
+    return notes
 
 
 APP_CATEGORIES = [
@@ -678,10 +749,10 @@ AUTH_MODE={g("AUTH_MODE", "simple")}
 # Selected Apps (EVERY app is bespoke via Docker Compose profiles — run `python3 setup.py --apps`)
 COMPOSE_PROFILES={g("COMPOSE_PROFILES", "")}
 
-# Home Assistant Networking ("host" on Linux enables mDNS/SSDP/Matter/HomeKit/Sonos/Cast
-# LAN discovery; "bridge" is used on macOS/Windows Docker Desktop).
+# Home Assistant & Linux Hardware Overrides (auto-managed in COMPOSE_FILE by setup.py)
 HA_NETWORK_MODE={g("HA_NETWORK_MODE", "bridge")}
 HA_UPSTREAM_HOST={g("HA_UPSTREAM_HOST", "homeassistant")}
+ENABLE_LINUX_IGPU={g("ENABLE_LINUX_IGPU", "false")}
 COMPOSE_PATH_SEPARATOR={g("COMPOSE_PATH_SEPARATOR", ":")}
 COMPOSE_FILE={g("COMPOSE_FILE", "docker-compose.yml")}
 
@@ -746,10 +817,13 @@ IMMICH_VERSION={g("IMMICH_VERSION", "release")}
 IMMICH_DB_PASSWORD={g("IMMICH_DB_PASSWORD", "changeme-immich-db")}
 IMMICH_UPLOAD_PATH={g("IMMICH_UPLOAD_PATH", "./data/immich/library")}
 VAULTWARDEN_SIGNUPS={g("VAULTWARDEN_SIGNUPS", "true")}
+MEALIE_ALLOW_SIGNUP={g("MEALIE_ALLOW_SIGNUP", "true")}
 PAPERLESS_SECRET_KEY={g("PAPERLESS_SECRET_KEY", "changeme-paperless-secret-key")}
 PAPERLESS_ADMIN_USER={g("PAPERLESS_ADMIN_USER", "admin")}
 PAPERLESS_ADMIN_PASSWORD={g("PAPERLESS_ADMIN_PASSWORD", "changeme-paperless")}
+PAPERLESS_OCR_LANGUAGE={g("PAPERLESS_OCR_LANGUAGE", "eng")}
 ZIGBEE_DEVICE={g("ZIGBEE_DEVICE", "/dev/ttyACM0")}
+ZIGBEE_SERIAL_PORT={g("ZIGBEE_SERIAL_PORT", "/dev/ttyACM0")}
 
 # -----------------------------------------------------------------------------
 # Optional: Live Homepage API Widgets (uncomment matching labels in docker-compose.yml)
@@ -1741,7 +1815,14 @@ def run_wizard(configure_only: bool = False) -> int:
             default=want_ha_host,
             hint=ha_net_hint,
         )
-    ha_net_env = resolve_ha_network_env("host" if want_ha_host else "bridge", chosen_profiles)
+
+    want_igpu = str(existing.get("ENABLE_LINUX_IGPU", "false")).lower() in ("true", "1", "yes")
+    if ({"jellyfin", "frigate"} & chosen_set) and has_linux_igpu():
+        want_igpu = prompt_yes_no(
+            "Enable Linux GPU hardware acceleration (/dev/dri for Intel QuickSync / AMD VA-API)?",
+            default=want_igpu or True,
+            hint="Detected /dev/dri on this Linux host — speeds up Jellyfin transcoding & Frigate camera decode via docker-compose.igpu.yml.",
+        )
 
     # -------------------------------------------------------------------------
     # Step 5: Service-Specific Settings (only for apps you selected!)
@@ -1760,6 +1841,13 @@ def run_wizard(configure_only: bool = False) -> int:
     diun_discord = existing.get("DIUN_DISCORD_WEBHOOK", "")
     diun_ntfy_topic = existing.get("DIUN_NTFY_TOPIC", "")
     diun_ntfy_endpoint = existing.get("DIUN_NTFY_ENDPOINT", "https://ntfy.sh")
+    beszel_key = existing.get("BESZEL_KEY", "")
+    beszel_token = existing.get("BESZEL_TOKEN", "")
+    immich_upload_path = existing.get("IMMICH_UPLOAD_PATH", "./data/immich/library")
+    vaultwarden_signups = str(existing.get("VAULTWARDEN_SIGNUPS", "true")).lower() != "false"
+    mealie_allow_signup = str(existing.get("MEALIE_ALLOW_SIGNUP", "true")).lower() != "false"
+    paperless_ocr_lang = existing.get("PAPERLESS_OCR_LANGUAGE", "eng")
+    zigbee_device = existing.get("ZIGBEE_DEVICE", "/dev/ttyACM0")
 
     asked_any = False
     if "pihole" in chosen_set:
@@ -1857,6 +1945,63 @@ def run_wizard(configure_only: bool = False) -> int:
                 hint="Default: https://ntfy.sh (or your own self-hosted ntfy server).",
             )
 
+    if "beszel" in chosen_set:
+        asked_any = True
+        print(dim("\n  Beszel Agent pairing (leave blank on first boot; paste after Add System in Beszel :8090):"))
+        beszel_key = prompt_text(
+            "Beszel Agent Public Key (optional, BESZEL_KEY)",
+            default=beszel_key,
+            hint="Leave blank on first run, then re-run setup or Web UI to paste your Beszel key.",
+            allow_empty=True,
+        )
+        if beszel_key:
+            beszel_token = prompt_secret(
+                "Beszel Agent Token (optional, BESZEL_TOKEN)",
+                default=beszel_token,
+                hint="Paste the token shown alongside your Beszel key (if required by your Beszel version).",
+                allow_empty=True,
+            )
+
+    if "immich" in chosen_set:
+        asked_any = True
+        immich_upload_path = prompt_text(
+            "Immich photo/video library folder (IMMICH_UPLOAD_PATH)",
+            default=immich_upload_path,
+            hint="Point to a large/external drive (e.g. /mnt/photos) or keep ./data/immich/library.",
+        )
+
+    if "zigbee" in chosen_set:
+        asked_any = True
+        zigbee_device = prompt_text(
+            "Zigbee coordinator path or PoE address (ZIGBEE_DEVICE)",
+            default=zigbee_device,
+            hint="Linux USB dongle: /dev/ttyACM0 or /dev/ttyUSB0 (auto-mounts via docker-compose.zigbee-usb.yml). PoE coordinator: tcp://192.168.1.50:6638.",
+        )
+
+    if "paperless" in chosen_set:
+        asked_any = True
+        paperless_ocr_lang = prompt_text(
+            "Paperless-ngx OCR language code(s) (PAPERLESS_OCR_LANGUAGE)",
+            default=paperless_ocr_lang,
+            hint="Tesseract 3-letter code(s), e.g. eng, deu, spa, fra, or eng+spa.",
+        )
+
+    if "vaultwarden" in chosen_set:
+        asked_any = True
+        vaultwarden_signups = prompt_yes_no(
+            "Allow new Vaultwarden account signups (VAULTWARDEN_SIGNUPS)?",
+            default=vaultwarden_signups,
+            hint="Keep Yes for initial setup, then re-run setup and pick No once family accounts are created.",
+        )
+
+    if "mealie" in chosen_set:
+        asked_any = True
+        mealie_allow_signup = prompt_yes_no(
+            "Allow new Mealie account signups (MEALIE_ALLOW_SIGNUP)?",
+            default=mealie_allow_signup,
+            hint="Keep Yes for initial setup, then switch to No once family accounts are created.",
+        )
+
     if not asked_any:
         print(dim("  None of your selected apps need extra .env credentials — skipping directly to review!"))
 
@@ -1871,7 +2016,8 @@ def run_wizard(configure_only: bool = False) -> int:
             "HOST_IP": host_ip,
             "LOCAL_DOMAIN": local_domain,
             "AUTH_MODE": auth_mode,
-            **ha_net_env,
+            "HA_NETWORK_MODE": "host" if want_ha_host else "bridge",
+            "ENABLE_LINUX_IGPU": "true" if want_igpu else "false",
             "PIHOLE_PASSWORD": pihole_pw,
             "PIHOLE_UPSTREAM_DNS": existing.get("PIHOLE_UPSTREAM_DNS", "1.1.1.1;9.9.9.9"),
             "PIHOLE_DNSSEC": existing.get("PIHOLE_DNSSEC", "true"),
@@ -1884,6 +2030,13 @@ def run_wizard(configure_only: bool = False) -> int:
             "TS_ROUTES": ts_routes,
             "TS_EXTRA_ARGS": ts_extra_args,
             "RUSTDESK_RELAY_HOST": rd_relay_host,
+            "BESZEL_KEY": beszel_key,
+            "BESZEL_TOKEN": beszel_token,
+            "IMMICH_UPLOAD_PATH": immich_upload_path,
+            "VAULTWARDEN_SIGNUPS": "true" if vaultwarden_signups else "false",
+            "MEALIE_ALLOW_SIGNUP": "true" if mealie_allow_signup else "false",
+            "PAPERLESS_OCR_LANGUAGE": paperless_ocr_lang,
+            "ZIGBEE_DEVICE": zigbee_device,
             "DIUN_SCHEDULE": diun_schedule,
             "DIUN_DISCORD_WEBHOOK": diun_discord,
             "DIUN_NTFY_ENDPOINT": diun_ntfy_endpoint,
@@ -1891,6 +2044,7 @@ def run_wizard(configure_only: bool = False) -> int:
             "COMPOSE_PROFILES": ",".join(chosen_profiles),
         }
     )
+    resolve_compose_env(new_values, chosen_profiles)
     secret_notes = apply_auth_mode_env(auth_mode, new_values, chosen_profiles)
     for note in secret_notes:
         print(green(f"  [auto] {note}"))
@@ -1920,6 +2074,19 @@ def run_wizard(configure_only: bool = False) -> int:
         if new_values["DIUN_NTFY_TOPIC"]:
             d_notifs.append(f"ntfy ({new_values['DIUN_NTFY_TOPIC']})")
         print(f"  Diun Alerts         : {new_values['DIUN_SCHEDULE']} | {', '.join(d_notifs) if d_notifs else 'logs only'}")
+    if "immich" in chosen_set:
+        print(f"  Immich Library      : {new_values['IMMICH_UPLOAD_PATH']}")
+    if "zigbee" in chosen_set:
+        print(f"  Zigbee Coordinator  : {new_values['ZIGBEE_DEVICE']} (serial: {new_values['ZIGBEE_SERIAL_PORT']})")
+    if "paperless" in chosen_set:
+        print(f"  Paperless OCR Lang  : {new_values['PAPERLESS_OCR_LANGUAGE']}")
+    if "vaultwarden" in chosen_set:
+        print(f"  Vaultwarden Signups : {'Allowed' if vaultwarden_signups else 'Locked'}")
+    if "mealie" in chosen_set:
+        print(f"  Mealie Signups      : {'Allowed' if mealie_allow_signup else 'Locked'}")
+    if ({"jellyfin", "frigate"} & chosen_set) and new_values["ENABLE_LINUX_IGPU"] == "true":
+        print("  Linux iGPU (/dev/dri): Enabled (docker-compose.igpu.yml)")
+    print(f"  Compose Files       : {new_values['COMPOSE_FILE']}")
     print("")
 
     if not prompt_yes_no(f"Write configuration to {ENV_FILE.name}?", default=True):
@@ -1927,6 +2094,8 @@ def run_wizard(configure_only: bool = False) -> int:
         return 0
 
     write_env_file(ENV_FILE, new_values)
+    for note in ensure_app_directories(new_values, chosen_profiles, create_media=True):
+        print(green(f"  [dir]  {note}"))
     for note in write_diun_env_file(new_values, chosen_profiles):
         print(green(f"  [auto] {note}"))
     print(green(f"  Saved {ENV_FILE}"))
@@ -1999,7 +2168,14 @@ def run_backup() -> int:
 
     items = [
         p
-        for p in (ENV_FILE, STACK_DIR / "docker-compose.yml", HA_HOST_COMPOSE_FILE, STACK_DIR / "data")
+        for p in (
+            ENV_FILE,
+            STACK_DIR / "docker-compose.yml",
+            HA_HOST_COMPOSE_FILE,
+            ZIGBEE_USB_COMPOSE_FILE,
+            IGPU_COMPOSE_FILE,
+            STACK_DIR / "data",
+        )
         if p.exists()
     ]
     print(f"==> Creating backup archive: {archive_path}")
@@ -2074,6 +2250,19 @@ def run_update(skip_backup: bool = False, skip_repo: bool = False, prune_images:
         else:
             print(dim("  Local edits detected — leaving repo files untouched and updating containers only."))
 
+    # Re-sync derived config files & host directories for selected apps before pulling/starting
+    env = parse_env_file(ENV_EXAMPLE)
+    env.update(parse_env_file(ENV_FILE))
+    enabled_profiles = parse_profiles(env.get("COMPOSE_PROFILES", ""))
+    resolve_compose_env(env, enabled_profiles)
+    for note in ensure_app_directories(env, enabled_profiles, create_media=True):
+        print(green(f"  [dir]  {note}"))
+    for note in write_diun_env_file(env, enabled_profiles):
+        print(green(f"  [auto] {note}"))
+    for note in ensure_dozzle_auth(env, enabled_profiles):
+        print(green(f"  [sec]  {note}"))
+    write_env_file(ENV_FILE, env)
+
     # 3. Pull latest Docker images for selected profiles
     print(bold(f"\n[3/5] Downloading latest images for your {len(enabled_profiles)} selected app(s)..."))
     pull_img = subprocess.run([*compose_cmd, "pull"], cwd=str(STACK_DIR), check=False)
@@ -2132,7 +2321,7 @@ def run_apps_manager() -> int:
     chosen_profiles = prompt_app_selection(current_profiles, ask_mode_choice=False)
 
     env["COMPOSE_PROFILES"] = ",".join(chosen_profiles)
-    env.update(resolve_ha_network_env(env.get("HA_NETWORK_MODE", default_ha_network_mode()), chosen_profiles))
+    resolve_compose_env(env, chosen_profiles)
     auth_mode = (env.get("AUTH_MODE") or "simple").strip().lower()
     for note in apply_auth_mode_env(auth_mode, env, chosen_profiles):
         print(green(f"  [auto] {note}"))
@@ -2144,6 +2333,8 @@ def run_apps_manager() -> int:
         return 0
 
     write_env_file(ENV_FILE, env)
+    for note in ensure_app_directories(env, chosen_profiles, create_media=True):
+        print(green(f"  [dir]  {note}"))
     for note in write_diun_env_file(env, chosen_profiles):
         print(green(f"  [auto] {note}"))
     print(green(f"  Updated {ENV_FILE}"))

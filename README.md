@@ -241,7 +241,7 @@ A few services generate private credentials only after you create your personal 
 
 1. **Portainer (`https://<HOST_IP>:9443`)** — Create your admin user within 5 minutes of startup. If the security window times out before you visit, run `docker compose restart portainer`.
 2. **FileBrowser (`http://<HOST_IP>:8085`)** — Log in as `admin` using the generated password printed by `setup.py` (or `docker logs filebrowser`), then change it under **Settings**.
-3. **Beszel Agent (`http://<HOST_IP>:8090`)** — Create your account → **Add System** → set **Host / IP** to `/beszel_socket/beszel.sock` → paste the generated `KEY` and `TOKEN` into `BESZEL_KEY` / `BESZEL_TOKEN` in `.env` and run `docker compose up -d`.
+3. **Beszel Agent (`http://<HOST_IP>:8090`)** — Create your account → **Add System** → set **Host / IP** to `/beszel_socket/beszel.sock` → paste the generated `KEY` and `TOKEN` into the **Web Setup UI** (`python3 setup.py --web`) or `.env` and click **Save & Launch**.
 4. **Rebel IPTV → Jellyfin Live TV (`http://<HOST_IP>:8096`)** — In Jellyfin **Dashboard → Live TV**:
    - **Tuner Devices** → `+` → **HDHomeRun** → `http://iptv:8080` *(or M3U Tuner → `http://iptv:8080/playlist`)*
    - **TV Guide Data Providers** → `+` → **XMLTV** → `http://iptv:8080/epg.xml`
@@ -277,7 +277,8 @@ A few services generate private credentials only after you create your personal 
 
 - **Port 53 / `systemd-resolved` (Ubuntu & Debian):** Automatically handled by [`linux/bootstrap.sh`](./linux/bootstrap.sh) via `/etc/systemd/resolved.conf.d/99-homelab-pihole.conf` so Pi-hole can bind `:53` while keeping host DNS intact.
 - **Home Assistant LAN Auto-Discovery & Bluetooth:** Host networking (`network_mode: host`) is enabled automatically on Linux via [`docker-compose.ha-host.yml`](./docker-compose.ha-host.yml). For local Bluetooth (BlueZ) devices, uncomment `/run/dbus:/run/dbus:ro` inside `docker-compose.ha-host.yml`.
-- **Intel QuickSync Hardware Transcoding:** Uncomment `devices: - /dev/dri:/dev/dri` under `jellyfin` in [`docker-compose.yml`](./docker-compose.yml).
+- **Intel QuickSync / AMD VA-API Hardware Transcoding (`/dev/dri`):** Automatically offered in `setup.py` / `setup_web.py` on Linux when `/dev/dri` is detected and `jellyfin` or `frigate` is selected (loaded cleanly via [`docker-compose.igpu.yml`](./docker-compose.igpu.yml) in `COMPOSE_FILE` — no manual edits needed!).
+- **Zigbee USB Dongle vs PoE Coordinator:** Automatically wired in `setup.py` / `setup_web.py` when `zigbee` is selected — Linux `/dev/...` USB sticks auto-load [`docker-compose.zigbee-usb.yml`](./docker-compose.zigbee-usb.yml), while PoE coordinators (`tcp://...`) connect directly via `ZIGBEE_SERIAL_PORT`.
 - **Optional Host Networking for Tailscale & RustDesk:** Uncomment `network_mode: host` under `tailscale` (with IP forwarding enabled via `/etc/sysctl.d/99-tailscale.conf`) or `rustdesk-hbbs` / `rustdesk-hbbr` for direct LAN IP binding and optimal NAT hole-punching.
 
 ---
@@ -291,6 +292,8 @@ homelab/
 ├── windows/                    # Windows: homelab.bat (Explorer double-click) + homelab.ps1
 ├── docker-compose.yml          # 24 bespoke app profiles (32 services), socket proxy & hardening
 ├── docker-compose.ha-host.yml  # Linux override: Home Assistant host networking for LAN discovery
+├── docker-compose.igpu.yml     # Linux override: /dev/dri GPU passthrough for Jellyfin & Frigate
+├── docker-compose.zigbee-usb.yml # Linux override: USB Zigbee coordinator passthrough
 ├── setup.py                    # Guided bespoke terminal wizard, NPM/Dozzle wiring, updater & backups
 ├── setup_web.py                # Local-only browser Web Setup Wizard (zero external dependencies)
 ├── user-guide.html             # Offline interactive household guide & printable cheat sheet

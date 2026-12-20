@@ -1,0 +1,16 @@
+# =============================================================================
+# Linux GPU Hardware Acceleration Override (Intel QuickSync / AMD VA-API)
+# =============================================================================
+# Auto-loaded via COMPOSE_FILE in .env ONLY on Linux when /dev/dri is enabled
+# (`ENABLE_LINUX_IGPU=true`) and `jellyfin` or `frigate` is selected.
+# Because both services declare `profiles:` in docker-compose.yml, Docker Compose
+# starts ONLY the service(s) you enabled in COMPOSE_PROFILES.
+# =============================================================================
+
+services:
+  jellyfin:
+    devices:
+      - /dev/dri:/dev/dri
+  frigate:
+    devices:
+      - /dev/dri:/dev/dri

@@ -1772,8 +1772,8 @@
             Self-hosted Google Photos replacement with automatic mobile photo/video backup, AI face &amp; object search, and shared family albums.
           </p>
           <div class="how-box">
-            <strong>Optional Profile: <code>immich</code> (4 containers, ~1.5&ndash;2 GB RAM)</strong>
-            OFF by default. Enable with <code>python3 setup.py --apps</code> (auto-generates DB password and wires Valkey + Postgres VectorChord).
+            <strong>Profile: <code>immich</code> (4 containers, ~1.5&ndash;2 GB RAM)</strong>
+            Auto-generates DB password and wires Valkey + Postgres VectorChord. Choose your photo library folder (<code>IMMICH_UPLOAD_PATH</code>) directly in <code>setup.py</code> / <code>setup_web.py</code> (auto-created with host permissions).
           </div>
           <div class="meta-row">
             <span class="meta-chip">Port 2283</span>
@@ -1813,8 +1813,8 @@
             Ultra-lightweight (~30 MB RAM) self-hosted Bitwarden server compatible with all official Bitwarden phone apps and browser extensions.
           </p>
           <div class="how-box">
-            <strong>Optional Profile: <code>vaultwarden</code> (~30 MB RAM)</strong>
-            OFF by default. Browsers require HTTPS (via NPM SSL or Tailscale Serve) to log into the Web Vault. Flip <code>VAULTWARDEN_SIGNUPS=false</code> in <code>.env</code> after creating family accounts.
+            <strong>Profile: <code>vaultwarden</code> (~30 MB RAM)</strong>
+            Browsers require HTTPS (via NPM SSL or Tailscale Serve) to log into the Web Vault. Toggle <code>VAULTWARDEN_SIGNUPS</code> off directly in <code>setup.py</code> / <code>setup_web.py</code> once family accounts are created.
           </div>
           <div class="meta-row">
             <span class="meta-chip">Port 8222</span>
@@ -1854,8 +1854,8 @@
             Self-hosted family recipe book, meal planner, and grocery list—paste any recipe URL to strip out blog clutter and ads automatically.
           </p>
           <div class="how-box">
-            <strong>Optional Profile: <code>mealie</code> (~120 MB RAM)</strong>
-            OFF by default. Pre-configured with built-in SQLite in <code>./data/mealie</code> so it needs zero external database containers.
+            <strong>Profile: <code>mealie</code> (~120 MB RAM)</strong>
+            Pre-configured with built-in SQLite in <code>./data/mealie</code> (zero external database containers). Toggle <code>MEALIE_ALLOW_SIGNUP</code> off in <code>setup.py</code> / <code>setup_web.py</code> after onboarding.
           </div>
           <div class="meta-row">
             <span class="meta-chip">Port 9925</span>
@@ -1896,7 +1896,7 @@
           </p>
           <div class="how-box">
             <strong>Profile: <code>paperless</code> (2 containers, ~400 MB RAM)</strong>
-            Drop PDFs or scans into <code>./data/paperless/consume</code> for automatic OCR. In <strong>Simple mode</strong>, <code>PAPERLESS_AUTO_LOGIN_USERNAME=admin</code> opens straight in with no login screen; in <strong>Hardened mode</strong>, uses an auto-generated password.
+            Pre-creates <code>./data/paperless/consume</code> for automatic OCR and lets you pick OCR language(s) (<code>PAPERLESS_OCR_LANGUAGE</code>) in setup. In <strong>Simple mode</strong>, <code>PAPERLESS_AUTO_LOGIN_USERNAME=admin</code> opens straight in with no login screen; in <strong>Hardened mode</strong>, uses an auto-generated password.
           </div>
           <div class="meta-row">
             <span class="meta-chip">Port 8010</span>
@@ -1937,7 +1937,7 @@
           </p>
           <div class="how-box">
             <strong>Profile: <code>zigbee</code> (2 containers, ~90 MB RAM)</strong>
-            Pre-wired in <code>data/mosquitto/config/mosquitto.conf</code> (loopback <code>127.0.0.1:1883</code> + bridge) and <code>data/zigbee2mqtt/configuration.yaml</code>. Point Home Assistant MQTT to <code>127.0.0.1:1883</code> (Linux host mode) or <code>mosquitto:1883</code> (bridge). No UI login in <strong>Simple mode</strong>; auto-generated token in <strong>Hardened mode</strong>.
+            Pre-wired to Mosquitto (loopback <code>127.0.0.1:1883</code> + bridge). Configure a Linux USB stick (auto-loads <code>docker-compose.zigbee-usb.yml</code>) or PoE coordinator (<code>tcp://...</code>) directly in <code>setup.py</code> / <code>setup_web.py</code>. No UI login in <strong>Simple mode</strong>; auto-generated token in <strong>Hardened mode</strong>.
           </div>
           <div class="meta-row">
             <span class="meta-chip">UI :8081 &bull; MQTT :1883</span>
@@ -1980,7 +1980,7 @@
           </p>
           <div class="how-box">
             <strong>Profile: <code>frigate</code> (+ auto-starts Mosquitto)</strong>
-            Starter config in <code>data/frigate/config/config.yml</code> is pre-wired to <code>mosquitto:1883</code>. In <strong>Simple mode</strong>, opens directly on <code>:5000</code> with no login; in <strong>Hardened mode</strong>, <code>:5000</code> is loopback-only and users access authenticated HTTPS <code>:8971</code>. Uncomment Intel QuickSync <code>/dev/dri</code> or Coral TPU on Linux.
+            Starter config in <code>data/frigate/config/config.yml</code> is pre-wired to <code>mosquitto:1883</code>. In <strong>Simple mode</strong>, opens directly on <code>:5000</code> with no login; in <strong>Hardened mode</strong>, <code>:5000</code> is loopback-only and users access authenticated HTTPS <code>:8971</code>. Enable Linux <code>/dev/dri</code> hardware decode right in <code>setup.py</code> / <code>setup_web.py</code> (via <code>docker-compose.igpu.yml</code>).
           </div>
           <div class="meta-row">
             <span class="meta-chip">HTTPS :8971 &bull; Loopback :5000 &bull; 8554, 8555</span>
@@ -2061,8 +2061,8 @@
             Self-hosted audiobook and podcast server with clean iOS &amp; Android apps, chapter tracking, and synced listening progress across all your devices.
           </p>
           <div class="how-box">
-            <strong>Optional Profile: <code>audiobookshelf</code> (~80 MB RAM)</strong>
-            OFF by default. Pre-mounted to <code>MEDIA_PATH/audiobooks</code> and <code>MEDIA_PATH/podcasts</code> so you can upload books straight via FileBrowser!
+            <strong>Profile: <code>audiobookshelf</code> (~80 MB RAM)</strong>
+            Pre-mounted to <code>MEDIA_PATH/audiobooks</code> and <code>MEDIA_PATH/podcasts</code> (auto-created with host user ownership by <code>setup.py</code>) so you can upload books straight via FileBrowser!
           </div>
           <div class="meta-row">
             <span class="meta-chip">Port 13378</span>

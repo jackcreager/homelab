@@ -960,7 +960,7 @@ services:
       - "9925:9000"
     environment:
       - TZ=${TZ:-America/Chicago}
-      - ALLOW_SIGNUP=true
+      - ALLOW_SIGNUP=${MEALIE_ALLOW_SIGNUP:-true}
       - DB_ENGINE=sqlite
       - BASE_URL=http://${HOST_IP:-127.0.0.1}:9925
     volumes:
@@ -1013,7 +1013,7 @@ services:
       - PAPERLESS_ADMIN_PASSWORD=${PAPERLESS_ADMIN_PASSWORD:-changeme-paperless}
       - PAPERLESS_AUTO_LOGIN_USERNAME=${PAPERLESS_AUTO_LOGIN_USERNAME:-}
       - PAPERLESS_URL=http://${HOST_IP:-127.0.0.1}:8010
-      - PAPERLESS_OCR_LANGUAGE=eng
+      - PAPERLESS_OCR_LANGUAGE=${PAPERLESS_OCR_LANGUAGE:-eng}
     volumes:
       - ./data/paperless/data:/usr/src/paperless/data
       - ./data/paperless/media:/usr/src/paperless/media
@@ -1072,13 +1072,12 @@ services:
       - "8081:8080"
     environment:
       - TZ=${TZ:-America/Chicago}
+      - ZIGBEE2MQTT_CONFIG_SERIAL_PORT=${ZIGBEE_SERIAL_PORT:-/dev/ttyACM0}
       - ZIGBEE2MQTT_CONFIG_FRONTEND_AUTH_TOKEN=${ZIGBEE_AUTH_TOKEN:-}
     volumes:
       - ./data/zigbee2mqtt:/app/data
-      # - /run/udev:/run/udev:ro # Uncomment on Linux for USB coordinator auto-detection
-    # LINUX USB ZIGBEE DONGLE: Uncomment and set ZIGBEE_DEVICE in .env (or use a PoE coordinator in configuration.yaml):
-    # devices:
-    #   - ${ZIGBEE_DEVICE:-/dev/ttyACM0}:/dev/ttyACM0
+      # USB coordinator passthrough is handled automatically by docker-compose.zigbee-usb.yml
+      # when a Linux /dev/... path is configured in setup.py / setup_web.py.
     depends_on:
       - mosquitto
     networks:

@@ -1,0 +1,14 @@
+# =============================================================================
+# Zigbee2MQTT Linux USB Dongle Override
+# =============================================================================
+# Auto-loaded via COMPOSE_FILE in .env ONLY when `zigbee` is selected AND
+# ZIGBEE_DEVICE is a Linux USB device path (e.g. /dev/ttyACM0 or /dev/ttyUSB0).
+# Not loaded when using a PoE/LAN coordinator (tcp://192.168.x.x:6638).
+# =============================================================================
+
+services:
+  zigbee2mqtt:
+    devices:
+      - ${ZIGBEE_DEVICE:-/dev/ttyACM0}:/dev/ttyACM0
+    volumes:
+      - /run/udev:/run/udev:ro

@@ -918,12 +918,12 @@ python3 setup.py --connect-only</code></pre>
         </article>
 
         <article class="card">
-          <h3>Linux Hardware Acceleration &amp; Bluetooth</h3>
+          <h3>Linux Hardware Acceleration &amp; Overrides (Zero Manual Edits)</h3>
           <ul>
-            <li><strong>Jellyfin Intel QuickSync / VA-API:</strong> Uncomment <code>devices: ["/dev/dri:/dev/dri"]</code> under <code>jellyfin</code> in <code>docker-compose.yml</code>.</li>
-            <li><strong>Home Assistant Bluetooth (BlueZ):</strong> Uncomment <code>/run/dbus:/run/dbus:ro</code> in <code>docker-compose.ha-host.yml</code>.</li>
-            <li><strong>Frigate QuickSync / Google Coral TPU:</strong> Uncomment <code>/dev/dri/renderD128</code> and/or <code>/dev/bus/usb</code> under <code>frigate</code> in <code>docker-compose.yml</code>.</li>
-            <li><strong>Zigbee USB Coordinator:</strong> Set <code>ZIGBEE_DEVICE=/dev/ttyACM0</code> (or <code>/dev/serial/by-id/...</code>) in <code>.env</code> and uncomment <code>devices:</code> under <code>zigbee2mqtt</code>.</li>
+            <li><strong>Jellyfin &amp; Frigate GPU (<code>/dev/dri</code>):</strong> Auto-detected on Linux in <code>setup.py</code> / <code>setup_web.py</code> and enabled via <code>docker-compose.igpu.yml</code> in <code>COMPOSE_FILE</code>.</li>
+            <li><strong>Zigbee USB Coordinator (<code>/dev/ttyACM0</code> / <code>ttyUSB0</code>):</strong> Configured in setup — Linux <code>/dev/...</code> paths auto-load <code>docker-compose.zigbee-usb.yml</code>; PoE coordinators (<code>tcp://...</code>) inject <code>ZIGBEE2MQTT_CONFIG_SERIAL_PORT</code> with no USB mount.</li>
+            <li><strong>Home Assistant Host Mode &amp; Bluetooth:</strong> Auto-loaded via <code>docker-compose.ha-host.yml</code> on Linux; uncomment <code>/run/dbus:/run/dbus:ro</code> inside it for local BlueZ Bluetooth.</li>
+            <li><strong>Google Coral TPU (Frigate):</strong> Uncomment <code>/dev/bus/usb:/dev/bus/usb</code> under <code>frigate</code> in <code>docker-compose.yml</code> if using a USB Coral accelerator.</li>
           </ul>
         </article>
       </div>
@@ -1341,8 +1341,8 @@ python3 setup.py --connect-only</code></pre>
         ports: "0.0.0.0:9925 -> 9000",
         proxy: "http://recipes.<LOCAL_DOMAIN> -> http://mealie:9000",
         volumes: ["./data/mealie -> /app/data"],
-        env: "TZ, DB_ENGINE=sqlite, ALLOW_SIGNUP=true (set false after onboarding), BASE_URL",
-        security: "security_opt: no-new-privileges:true | User authentication required",
+        env: "TZ, DB_ENGINE=sqlite, ALLOW_SIGNUP=${MEALIE_ALLOW_SIGNUP:-true}, BASE_URL",
+        security: "security_opt: no-new-privileges:true | User authentication required (lock signups via setup.py / setup_web.py)",
         notes: "Self-hosted recipe book using embedded SQLite (~120 MB RAM, no extra DB container).",
         sourceName: "Mealie",
         site: "https://mealie.io/",
@@ -1360,9 +1360,9 @@ python3 setup.py --connect-only</code></pre>
         ports: "0.0.0.0:8010 -> 8000",
         proxy: "http://docs.<LOCAL_DOMAIN> -> http://paperless:8000",
         volumes: ["./data/paperless/{data,media,export,consume,redis}"],
-        env: "PAPERLESS_SECRET_KEY & PAPERLESS_ADMIN_PASSWORD (auto-generated), PAPERLESS_AUTO_LOGIN_USERNAME (set to admin in simple mode), PAPERLESS_DBENGINE=sqlite",
+        env: "PAPERLESS_SECRET_KEY & PAPERLESS_ADMIN_PASSWORD (auto-generated), PAPERLESS_AUTO_LOGIN_USERNAME (admin in simple mode), PAPERLESS_OCR_LANGUAGE=${PAPERLESS_OCR_LANGUAGE:-eng}",
         security: "Random 40-char secret key | Simple mode: auto-login (no prompt) | Hardened mode: admin login required | Valkey internal-only",
-        notes: "Drop PDFs or scans into ./data/paperless/consume for automatic OCR indexing (~400 MB RAM).",
+        notes: "Auto-creates ./data/paperless/consume with host user ownership for automatic OCR indexing (~400 MB RAM). Pick OCR languages directly in setup.py / setup_web.py.",
         sourceName: "Paperless-ngx",
         site: "https://docs.paperless-ngx.com/",
         repo: "https://github.com/paperless-ngx/paperless-ngx",
@@ -1397,10 +1397,10 @@ python3 setup.py --connect-only</code></pre>
         network: "smarthome bridge",
         ports: "0.0.0.0:8081 -> 8080",
         proxy: "http://zigbee.<LOCAL_DOMAIN> -> http://zigbee2mqtt:8080",
-        volumes: ["./data/zigbee2mqtt -> /app/data (optional USB device ${ZIGBEE_DEVICE})"],
-        env: "TZ, ZIGBEE2MQTT_CONFIG_FRONTEND_AUTH_TOKEN=${ZIGBEE_AUTH_TOKEN}",
-        security: "security_opt: no-new-privileges:true | Auto-generated frontend auth token (ZIGBEE_AUTH_TOKEN) | Generates random Zigbee network_key on first boot",
-        notes: "Pre-wired to mqtt://mosquitto:1883. Uncomment devices: in docker-compose.yml for USB Zigbee dongles, or set a PoE TCP coordinator in data/zigbee2mqtt/configuration.yaml.",
+        volumes: ["./data/zigbee2mqtt -> /app/data (+ docker-compose.zigbee-usb.yml when Linux /dev/... is configured)"],
+        env: "TZ, ZIGBEE2MQTT_CONFIG_SERIAL_PORT=${ZIGBEE_SERIAL_PORT}, ZIGBEE2MQTT_CONFIG_FRONTEND_AUTH_TOKEN=${ZIGBEE_AUTH_TOKEN}",
+        security: "security_opt: no-new-privileges:true | Simple: no login | Hardened: auto-generated ZIGBEE_AUTH_TOKEN | Random Zigbee network_key on first boot",
+        notes: "Pre-wired to mqtt://mosquitto:1883. Configure Linux USB path (/dev/ttyACM0) or PoE coordinator (tcp://...) directly in setup.py / setup_web.py with zero manual YAML editing.",
         sourceName: "Zigbee2MQTT",
         site: "https://www.zigbee2mqtt.io/",
         repo: "https://github.com/Koenkk/zigbee2mqtt",
