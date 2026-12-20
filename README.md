@@ -27,7 +27,7 @@ Every service, config file, reverse-proxy rule, local DNS record (`*.home.lan`),
 ## Highlights
 
 - **100% Bespoke Per-App Selection** — **Every single app** (all 24 apps across 28 containers) uses Docker Compose `profiles:` (**0 MB RAM** until selected). Both the Browser UI (`setup.py --web`) and Terminal Wizard (`setup.py`) let you pick each container individually—or start from a preset—and only prompt for `.env` settings needed by the apps you chose.
-- **Simple (Internal-Only) vs Hardened Login Modes (`AUTH_MODE`)** — Choose **Simple / Internal-Only** for a private home LAN box to automatically disable optional logins wherever supported (**Paperless-ngx** auto-login, **Stirling-PDF**, **FileBrowser**, **Dozzle**, **Zigbee2MQTT**, **Frigate `:5000`**; plus Uptime Kuma's 1-click *Disable Auth* in UI), or **Hardened** to enforce logins/tokens everywhere.
+- **Simple (Internal-Only) vs Hardened Login Modes (`AUTH_MODE`)** — Choose **Simple / Internal-Only** for a private home LAN box to automatically disable optional logins wherever supported (**Paperless-ngx** auto-login, **Stirling-PDF**, **FileBrowser**, **Dozzle**, **Zigbee2MQTT**, **Frigate `:5080`**; plus Uptime Kuma's 1-click *Disable Auth* in UI), or **Hardened** to enforce logins/tokens everywhere.
 - **1-Command Fresh Linux Bootstrap** — [`linux/bootstrap.sh`](./linux/bootstrap.sh) turns a fresh Ubuntu/Debian mini-PC into a running homelab over SSH: installs headless Docker Engine + Compose v2, frees Port 53 from `systemd-resolved`, enables IP forwarding for Tailscale, clones the repo, and launches the Web Setup Wizard.
 - **Pre-Wired Networking & Local DNS** — Pinned Docker bridge network (`smarthome`, `172.30.0.0/24`) with static IPs for core infrastructure, Pi-hole v6 local DNS + DNSSEC for all 22 `*.home.lan` hostnames, automatic Linux **host networking** (`docker-compose.ha-host.yml`) for Home Assistant LAN IoT discovery, and pre-configured `trusted_proxies` so `ha.home.lan` works with zero `400 Bad Request` errors.
 - **Zero Port Forwarding Remote Access** — Tailscale kernel-mode subnet router (plus optional exit node) and a private encrypted RustDesk ID/relay server (`-k _`) give you full LAN, `*.home.lan`, Pi-hole, and remote desktop access from anywhere without opening router ports.
@@ -73,7 +73,7 @@ Nothing is installed unless you choose it (**0 MB RAM** while disabled). Shared 
 | `homepage` | **Dashboard** | [Homepage](https://gethomepage.dev) | `http://<HOST_IP>:3000` | `http://home.home.lan` | No login |
 | `homeassistant` | **Smart Home** | [Home Assistant](https://www.home-assistant.io) | `http://<HOST_IP>:8123` | `http://ha.home.lan` | Account required by app |
 | `jellyfin` | **Media** | [Jellyfin](https://jellyfin.org) | `http://<HOST_IP>:8096` | `http://jellyfin.home.lan` | Account required by app |
-| `iptv` | **Media** | [Rebel IPTV](https://rebeliptv.com) | `http://<HOST_IP>:8080` | `http://iptv.home.lan` | No login by default |
+| `iptv` | **Media** | [Rebel IPTV](https://rebeliptv.com) | `http://<HOST_IP>:8082` | `http://iptv.home.lan` | No login by default |
 | `filebrowser` | **Tools & Files** | [FileBrowser](https://filebrowser.org) | `http://<HOST_IP>:8085` | `http://files.home.lan` | **No login** (`FB_NOAUTH=true`) |
 | `stirling-pdf` | **Tools & Files** | [Stirling-PDF](https://www.stirlingpdf.com) | `http://<HOST_IP>:8086` | `http://pdf.home.lan` | **No login** |
 | `pihole` | **Networking** | [Pi-hole v6](https://pi-hole.net) | `http://<HOST_IP>:8053/admin` (`53`) | `http://pihole.home.lan/admin` | Admin password in `.env` |
@@ -94,12 +94,12 @@ Nothing is installed unless you choose it (**0 MB RAM** while disabled). Shared 
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `vaultwarden` | [**Vaultwarden**](https://github.com/dani-garcia/vaultwarden) *(Bitwarden passwords)* | `http://<HOST_IP>:8222` *(HTTPS req.)* | `http://vault.home.lan` | Account required | ~30 MB |
 | `audiobookshelf` | [**Audiobookshelf**](https://www.audiobookshelf.org) *(Audiobooks & podcasts)* | `http://<HOST_IP>:13378` | `http://books.home.lan` | Account required | ~80 MB |
-| `zigbee` | [**Mosquitto**](https://mosquitto.org) + [**Zigbee2MQTT**](https://www.zigbee2mqtt.io) | `http://<HOST_IP>:8081` (`127.0.0.1:1883`) | `http://zigbee.home.lan` | **No login** (token in hardened) | ~90 MB |
+| `zigbee` | [**Mosquitto**](https://mosquitto.org) + [**Zigbee2MQTT**](https://www.zigbee2mqtt.io) | `http://<HOST_IP>:8099` (`127.0.0.1:1883`) | `http://zigbee.home.lan` | **No login** (token in hardened) | ~90 MB |
 | `mealie` | [**Mealie**](https://mealie.io) *(Self-hosted recipe manager)* | `http://<HOST_IP>:9925` | `http://recipes.home.lan` | Account required | ~120 MB |
 | `jellyseerr` | [**Jellyseerr**](https://github.com/fallenbagel/jellyseerr) *(Media requests)* | `http://<HOST_IP>:5055` | `http://requests.home.lan` | Uses Jellyfin login | ~120 MB |
 | `scrypted` | [**Scrypted**](https://www.scrypted.app) *(HomeKit Secure Video)* | `https://<HOST_IP>:10443` (`11080`) | `http://scrypted.home.lan` | Account required | ~150 MB |
 | `paperless` | [**Paperless-ngx**](https://docs.paperless-ngx.com) *(OCR document archive)* | `http://<HOST_IP>:8010` | `http://docs.home.lan` | **Auto-login** (no prompt) | ~400 MB |
-| `frigate` | [**Frigate NVR**](https://frigate.video) *(Local AI NVR + Mosquitto)* | `http://<HOST_IP>:5000` / `https://:8971` | `http://cameras.home.lan` | **No login on `:5000`** (`:8971` in hardened) | ~0.5–1.5 GB |
+| `frigate` | [**Frigate NVR**](https://frigate.video) *(Local AI NVR + Mosquitto)* | `http://<HOST_IP>:5080` / `https://:8971` | `http://cameras.home.lan` | **No login on `:5080`** (`:8971` in hardened) | ~0.5–1.5 GB |
 | `immich` | [**Immich**](https://immich.app) *(Self-hosted Google Photos, 4 cont.)* | `http://<HOST_IP>:2283` | `http://photos.home.lan` | Account required | ~1.5–2 GB |
 
 ---
@@ -202,7 +202,7 @@ A common pitfall with running Home Assistant in Docker is **isolated bridge netw
 This stack handles it automatically without breaking reverse-proxy routing or causing `git pull` conflicts:
 
 - **Linux (Ubuntu / Debian mini-PC or NUC — Automatic):** `setup.py` and `setup_web.py` default **Home Assistant Host Networking** to **ON**, writing `COMPOSE_FILE=docker-compose.yml:docker-compose.ha-host.yml` into `.env`. Home Assistant attaches directly to your host NIC (`network_mode: host`) so LAN auto-discovery works out of the box, while Nginx Proxy Manager, Homepage, and Uptime Kuma reach it seamlessly via `host.docker.internal:8123` (`extra_hosts: host-gateway`) and pinned `trusted_proxies` (`172.30.0.100`, `172.17.0.1`) in [`data/homeassistant/configuration.yaml`](./data/homeassistant/configuration.yaml).
-- **Connecting Companion Apps in Host Mode:** Because Home Assistant runs on the host network while add-ons stay on the `smarthome` bridge, point Home Assistant integrations at `127.0.0.1:<PORT>` (e.g., Mosquitto MQTT at `127.0.0.1:1883`, Frigate at `127.0.0.1:5000`, Jellyfin at `127.0.0.1:8096`).
+- **Connecting Companion Apps in Host Mode:** Because Home Assistant runs on the host network while add-ons stay on the `smarthome` bridge, point Home Assistant integrations at `127.0.0.1:<PORT>` (e.g., Mosquitto MQTT at `127.0.0.1:1883`, Frigate at `127.0.0.1:5080`, Jellyfin at `127.0.0.1:8096`).
 - **Linux Firewall (`ufw`) Note:** If you enable `ufw` on Ubuntu, allow the Docker bridge to reach Home Assistant on port `8123` so `ha.home.lan` continues proxying cleanly:
   ```bash
   sudo ufw allow in from 172.30.0.0/24 to any port 8123 proto tcp
@@ -309,7 +309,7 @@ homelab/
 ## Security & Backups
 
 - **Minimal Docker Socket Surface:** Only `portainer` (auth-gated) and a read-only `docker-socket-proxy` (`POST=0`, `EXEC=0`) mount `/var/run/docker.sock`. Monitoring/dashboard apps (`homepage`, `dozzle`, `diun`, `uptime-kuma`, `beszel-agent`) connect only to the read-only proxy, and `rebel-iptv` has zero Docker socket access.
-- **Fail-Closed Sensitive Ports:** Dozzle stays loopback-only (`127.0.0.1:8888`) until `setup.py` generates bcrypt auth (`data/dozzle/users.yml`, `chmod 600`); Mosquitto (`127.0.0.1:1883`) and Frigate's unauthenticated API (`127.0.0.1:5000`) are never exposed to the LAN; Zigbee2MQTT receives an auto-generated frontend auth token.
+- **Fail-Closed Sensitive Ports:** Dozzle stays loopback-only (`127.0.0.1:8888`) until `setup.py` generates bcrypt auth (`data/dozzle/users.yml`, `chmod 600`); Mosquitto (`127.0.0.1:1883`) and Frigate's unauthenticated API (`127.0.0.1:5080`, moved off `:5000` to avoid macOS AirPlay Receiver) are never exposed to the LAN in Hardened mode; Zigbee2MQTT (`:8099`) receives an auto-generated frontend auth token.
 - **Secrets Stay Local:** `.env` (`0600`), backups (`0700`/`0600`), runtime databases, TLS certificates, Tailscale state, and RustDesk private keys are excluded via [`.gitignore`](./.gitignore) and never committed.
 - **No Exposed Router Ports Required:** Remote access is designed around Tailscale WireGuard tunnels and key-only RustDesk (`-k _`) rather than exposing admin UIs or port `53` to the public internet.
 - **One-Command Backups:** Run `python3 setup.py --backup` anytime to generate a `chmod 600` timestamped `.tar.gz` snapshot in `./backups/`. See [`technical-guide.html`](./technical-guide.html) for the full threat model and restore runbook.

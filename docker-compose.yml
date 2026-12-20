@@ -279,7 +279,7 @@ services:
       retries: 3
       start_period: 20s
     ports:
-      - "3000:3000"
+      - "${HOMEPAGE_PORT:-3000}:3000"
     environment:
       - TZ=${TZ:-America/Chicago}
       - HOMEPAGE_ALLOWED_HOSTS=${HOMEPAGE_ALLOWED_HOSTS:-*}
@@ -393,7 +393,7 @@ services:
 
   # ---------------------------------------------------------------------------
   # 8. Rebel IPTV — Live TV / M3U / XMLTV / HDHomeRun Server
-  #    Direct: http://<HOST_IP>:8080  |  Proxy: http://iptv.<LOCAL_DOMAIN>
+  #    Direct: http://<HOST_IP>:8082 (IPTV_PORT)  |  Proxy: http://iptv.<LOCAL_DOMAIN>
   #    Internal URL for Jellyfin Live TV:
   #      - HDHomeRun Tuner: http://iptv:8080
   #      - M3U Playlist:    http://iptv:8080/playlist
@@ -410,7 +410,7 @@ services:
       - no-new-privileges:true
     stop_grace_period: 30s
     ports:
-      - "8080:8080"
+      - "${IPTV_PORT:-8082}:8080"
     environment:
       - TZ=${TZ:-America/Chicago}
       # - HEADLESS=true # Uncomment on headless Linux servers
@@ -425,7 +425,7 @@ services:
       - homepage.group=Media
       - homepage.name=Rebel IPTV
       - homepage.icon=mdi-television-classic
-      - homepage.href=http://${HOST_IP:-127.0.0.1}:8080
+      - homepage.href=http://${HOST_IP:-127.0.0.1}:${IPTV_PORT:-8082}
       - homepage.description=Live TV playlists & EPG guide
       - homepage.server=my-docker
       - homepage.container=rebel-iptv
@@ -659,7 +659,7 @@ services:
       retries: 3
       start_period: 15s
     ports:
-      - "${DOZZLE_BIND_IP:-127.0.0.1}:8888:8080" # Stays loopback-only until setup.py provisions users.yml auth
+      - "${DOZZLE_BIND_IP:-127.0.0.1}:${DOZZLE_PORT:-8888}:8080" # Stays loopback-only until setup.py provisions users.yml auth
     environment:
       - TZ=${TZ:-America/Chicago}
       - DOCKER_HOST=tcp://docker-socket-proxy:2375
@@ -677,7 +677,7 @@ services:
       - homepage.group=Infrastructure
       - homepage.name=Dozzle
       - homepage.icon=dozzle.png
-      - homepage.href=http://${HOST_IP:-127.0.0.1}:8888
+      - homepage.href=http://${HOST_IP:-127.0.0.1}:${DOZZLE_PORT:-8888}
       - homepage.description=Live Docker container log viewer
       - homepage.server=my-docker
       - homepage.container=dozzle
@@ -1057,7 +1057,7 @@ services:
 
   # ---------------------------------------------------------------------------
   # [Profile: zigbee] Zigbee2MQTT — Local Zigbee Hub for Home Assistant
-  #   Direct: http://<HOST_IP>:8081  |  Proxy: http://zigbee.<LOCAL_DOMAIN>
+  #   Direct: http://<HOST_IP>:8099 (ZIGBEE_PORT)  |  Proxy: http://zigbee.<LOCAL_DOMAIN>
   #   Pre-wired in ./data/zigbee2mqtt/configuration.yaml -> mqtt://mosquitto:1883.
   # ---------------------------------------------------------------------------
   zigbee2mqtt:
@@ -1069,7 +1069,7 @@ services:
     security_opt:
       - no-new-privileges:true
     ports:
-      - "8081:8080"
+      - "${ZIGBEE_PORT:-8099}:8080"
     environment:
       - TZ=${TZ:-America/Chicago}
       - ZIGBEE2MQTT_CONFIG_SERIAL_PORT=${ZIGBEE_SERIAL_PORT:-/dev/ttyACM0}
@@ -1086,7 +1086,7 @@ services:
       - homepage.group=Smart Home
       - homepage.name=Zigbee2MQTT
       - homepage.icon=zigbee2mqtt.png
-      - homepage.href=http://${HOST_IP:-127.0.0.1}:8081
+      - homepage.href=http://${HOST_IP:-127.0.0.1}:${ZIGBEE_PORT:-8099}
       - homepage.description=Local Zigbee sensors & bulbs
       - homepage.server=my-docker
       - homepage.container=zigbee2mqtt
@@ -1095,7 +1095,7 @@ services:
   # ---------------------------------------------------------------------------
   # [Profile: frigate] Frigate NVR — Local AI Security Camera NVR
   #   Direct: https://<HOST_IP>:8971 (authenticated)  |  Proxy: http://cameras.<LOCAL_DOMAIN>
-  #   Internal port 5000 is loopback-only (127.0.0.1:5000) for host-mode Home Assistant.
+  #   Internal HTTP UI uses host port 5080 (FRIGATE_HTTP_PORT) to avoid macOS AirPlay Receiver on :5000.
   #   Pre-wired in ./data/frigate/config/config.yml -> mosquitto:1883.
   # ---------------------------------------------------------------------------
   frigate:
@@ -1108,7 +1108,7 @@ services:
       - no-new-privileges:true
     shm_size: "256mb" # Increase to 512mb+ for multiple 4K cameras
     ports:
-      - "${FRIGATE_HTTP_BIND_IP:-127.0.0.1}:5000:5000" # Internal/no-auth HTTP UI (127.0.0.1 in hardened mode; 0.0.0.0 in simple mode)
+      - "${FRIGATE_HTTP_BIND_IP:-127.0.0.1}:${FRIGATE_HTTP_PORT:-5080}:5000" # Internal/no-auth HTTP UI (avoids macOS AirPlay :5000)
       - "8971:8971"                                    # Authenticated HTTPS Web UI
       - "8554:8554"                                    # RTSP restream
       - "8555:8555/tcp"                                # WebRTC over TCP

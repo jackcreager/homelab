@@ -1224,7 +1224,7 @@
             </span>
           </div>
           <div class="link-row">
-            <a class="btn-link" data-url-tpl="http://{HOST_IP}:8080" target="_blank" rel="noopener">Open Direct (:8080)</a>
+            <a class="btn-link" data-url-tpl="http://{HOST_IP}:8082" target="_blank" rel="noopener">Open Direct (:8082)</a>
             <a class="btn-link secondary" data-url-tpl="http://iptv.{DOMAIN}" target="_blank" rel="noopener">iptv.<span class="dyn-domain">home.lan</span></a>
           </div>
         </article>
@@ -1940,7 +1940,7 @@
             Pre-wired to Mosquitto (loopback <code>127.0.0.1:1883</code> + bridge). Configure a Linux USB stick (auto-loads <code>docker-compose.zigbee-usb.yml</code>) or PoE coordinator (<code>tcp://...</code>) directly in <code>setup.py</code> / <code>setup_web.py</code>. No UI login in <strong>Simple mode</strong>; auto-generated token in <strong>Hardened mode</strong>.
           </div>
           <div class="meta-row">
-            <span class="meta-chip">UI :8081 &bull; MQTT :1883</span>
+            <span class="meta-chip">UI :8099 &bull; MQTT :1883</span>
             <span class="meta-chip">Profile: zigbee</span>
             <span class="meta-chip">Broker: mosquitto:1883</span>
           </div>
@@ -1958,7 +1958,7 @@
             </span>
           </div>
           <div class="link-row">
-            <a class="btn-link" data-url-tpl="http://{HOST_IP}:8081" target="_blank" rel="noopener">Open Direct (:8081)</a>
+            <a class="btn-link" data-url-tpl="http://{HOST_IP}:8099" target="_blank" rel="noopener">Open Direct (:8099)</a>
             <a class="btn-link secondary" data-url-tpl="http://zigbee.{DOMAIN}" target="_blank" rel="noopener">zigbee.<span class="dyn-domain">home.lan</span></a>
           </div>
         </article>
@@ -1980,10 +1980,10 @@
           </p>
           <div class="how-box">
             <strong>Profile: <code>frigate</code> (+ auto-starts Mosquitto)</strong>
-            Starter config in <code>data/frigate/config/config.yml</code> is pre-wired to <code>mosquitto:1883</code>. In <strong>Simple mode</strong>, opens directly on <code>:5000</code> with no login; in <strong>Hardened mode</strong>, <code>:5000</code> is loopback-only and users access authenticated HTTPS <code>:8971</code>. Enable Linux <code>/dev/dri</code> hardware decode right in <code>setup.py</code> / <code>setup_web.py</code> (via <code>docker-compose.igpu.yml</code>).
+            Starter config in <code>data/frigate/config/config.yml</code> is pre-wired to <code>mosquitto:1883</code>. In <strong>Simple mode</strong>, opens directly on <code>:5080</code> (avoids macOS AirPlay on <code>:5000</code>) with no login; in <strong>Hardened mode</strong>, <code>:5080</code> is loopback-only and users access authenticated HTTPS <code>:8971</code>. Enable Linux <code>/dev/dri</code> hardware decode right in <code>setup.py</code> / <code>setup_web.py</code> (via <code>docker-compose.igpu.yml</code>).
           </div>
           <div class="meta-row">
-            <span class="meta-chip">HTTPS :8971 &bull; Loopback :5000 &bull; 8554, 8555</span>
+            <span class="meta-chip">HTTPS :8971 &bull; HTTP :5080 &bull; 8554, 8555</span>
             <span class="meta-chip">Profile: frigate</span>
             <span class="meta-chip">Config: ./data/frigate/config</span>
           </div>
@@ -2504,7 +2504,7 @@ rustdesk-hbbr : 21117</pre>
               <td><strong>Rebel IPTV</strong></td>
               <td><code>rebel-iptv</code> (alias <code>iptv</code>)</td>
               <td><code>8080/tcp</code></td>
-              <td><a data-url-tpl="http://{HOST_IP}:8080" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:8080"></span></a></td>
+              <td><a data-url-tpl="http://{HOST_IP}:8082" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:8082"></span></a></td>
               <td><a data-url-tpl="http://iptv.{DOMAIN}" target="_blank" rel="noopener">iptv.<span class="dyn-domain">home.lan</span></a></td>
               <td>auto</td>
             </tr>
@@ -2648,7 +2648,7 @@ rustdesk-hbbr : 21117</pre>
               <td><strong>Zigbee2MQTT</strong> <em>(opt)</em></td>
               <td><code>zigbee2mqtt</code> + <code>mosquitto</code></td>
               <td><code>8081/tcp</code>, <code>1883/tcp</code>, <code>9001/tcp</code></td>
-              <td><a data-url-tpl="http://{HOST_IP}:8081" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:8081"></span></a></td>
+              <td><a data-url-tpl="http://{HOST_IP}:8099" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:8099"></span></a></td>
               <td><a data-url-tpl="http://zigbee.{DOMAIN}" target="_blank" rel="noopener">zigbee.<span class="dyn-domain">home.lan</span></a></td>
               <td>auto</td>
             </tr>
@@ -2656,7 +2656,7 @@ rustdesk-hbbr : 21117</pre>
               <td><strong>Frigate NVR</strong> <em>(opt)</em></td>
               <td><code>frigate</code> (+ <code>mosquitto</code>)</td>
               <td><code>5000</code>, <code>8971</code>, <code>8554</code>, <code>8555/tcp+udp</code></td>
-              <td><a data-url-tpl="http://{HOST_IP}:5000" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:5000"></span></a></td>
+              <td><a data-url-tpl="http://{HOST_IP}:5080" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:5080"></span></a></td>
               <td><a data-url-tpl="http://cameras.{DOMAIN}" target="_blank" rel="noopener">cameras.<span class="dyn-domain">home.lan</span></a></td>
               <td>auto</td>
             </tr>

@@ -94,7 +94,7 @@ def build_state() -> dict:
             "detected_cidr": detected_cidr or "",
             "detected_tz": detected_tz,
             "has_linux_igpu": setup.has_linux_igpu(),
-            "port_conflicts": setup.check_port_conflicts(),
+            "port_conflicts": setup.check_port_conflicts(env=env),
         },
         "env": {
             "TZ": env.get("TZ") or detected_tz,
@@ -754,7 +754,7 @@ WEB_HTML = r"""<!DOCTYPE html>
           <p>
             Best for a private home LAN with zero router port forwarding. Disables optional logins on
             <strong>Paperless-ngx</strong> (auto-login), <strong>Stirling-PDF</strong>, <strong>FileBrowser</strong>,
-            <strong>Dozzle</strong>, <strong>Zigbee2MQTT</strong>, and <strong>Frigate (:5000)</strong>.
+            <strong>Dozzle</strong>, <strong>Zigbee2MQTT</strong>, and <strong>Frigate (:5080)</strong>.
             <em>Uptime Kuma</em> has a 1-click <strong>Disable Auth</strong> switch in its UI Settings.
             Apps that always require an account upstream (Home Assistant, Jellyfin, Portainer, Pi-hole, NPM, etc.) keep their login.
           </p>
@@ -1142,9 +1142,14 @@ WEB_HTML = r"""<!DOCTYPE html>
       document.getElementById("modeHardenedPill").textContent = currentAuthMode === "hardened" ? "Selected" : "Hardened";
     }
 
+    let portBannerDismissed = false;
     function updatePortConflictBanner() {
       const banner = document.getElementById("portConflictBanner");
       if (!banner || !STATE || !STATE.system) return;
+      if (portBannerDismissed) {
+        banner.classList.add("hidden");
+        return;
+      }
       const relevant = (STATE.system.port_conflicts || []).filter((c) => selectedProfiles.has(c.profile));
       if (!relevant.length) {
         banner.classList.add("hidden");
@@ -1152,8 +1157,15 @@ WEB_HTML = r"""<!DOCTYPE html>
         return;
       }
       const rows = relevant.map((c) => `<li><strong>Port ${c.port}</strong> (${escHtml(c.name)}): ${escHtml(c.hint)}</li>`).join("");
-      banner.innerHTML = `<strong>Port Conflict Warning (for selected non-running apps):</strong><ul>${rows}</ul>`;
+      banner.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;"><strong>Port Conflict Warning (for selected non-running apps):</strong><button class="btn sm" id="dismissPortWarnBtn" type="button">Dismiss</button></div><ul>${rows}</ul>`;
       banner.classList.remove("hidden");
+      const dismissBtn = document.getElementById("dismissPortWarnBtn");
+      if (dismissBtn) {
+        dismissBtn.addEventListener("click", () => {
+          portBannerDismissed = true;
+          banner.classList.add("hidden");
+        });
+      }
     }
 
     function updateInstallDirPreview() {

@@ -630,7 +630,7 @@
           <h3>100% Bespoke Profiles &amp; Access Modes <span class="badge b-blue">Installer UX</span></h3>
           <ul>
             <li><strong>Every app is opt-in:</strong> All 24 apps (28 containers) use Docker Compose <code>profiles:</code>; shared helpers (<code>docker-socket-proxy</code>, <code>mosquitto</code>) auto-start only when a selected app needs them.</li>
-            <li><strong><code>AUTH_MODE=simple</code> (Internal-Only):</strong> Disables optional logins on Paperless-ngx (<code>PAPERLESS_AUTO_LOGIN_USERNAME</code>), Stirling-PDF, FileBrowser (<code>FB_NOAUTH=true</code>), Dozzle, Zigbee2MQTT, and Frigate (<code>:5000</code>), while keeping zero-friction container hardening active underneath.</li>
+            <li><strong><code>AUTH_MODE=simple</code> (Internal-Only):</strong> Disables optional logins on Paperless-ngx (<code>PAPERLESS_AUTO_LOGIN_USERNAME</code>), Stirling-PDF, FileBrowser (<code>FB_NOAUTH=true</code>), Dozzle, Zigbee2MQTT (<code>:8099</code>), and Frigate (<code>:5080</code>), while keeping zero-friction container hardening active underneath.</li>
             <li><strong><code>AUTH_MODE=hardened</code>:</strong> Enforces logins/tokens everywhere (bcrypt Dozzle <code>users.yml</code>, Zigbee2MQTT token, Paperless/Stirling/FileBrowser auth, Frigate HTTPS <code>:8971</code>).</li>
             <li><strong>Frictionless Installer Ergonomics:</strong> Supports one optional <strong>Universal Local Login</strong> (<code>USE_SHARED_LOGIN=true</code> propagates <code>ADMIN_EMAIL</code>/<code>ADMIN_USER</code>/<code>ADMIN_PASSWORD</code> across Pi-hole, NPM, Paperless &amp; Dozzle), a single <strong>Base Install Folder</strong> (<code>INSTALL_DIR</code> + Web UI folder picker), collapsible Advanced settings, live non-running TCP port-conflict detection, and 1-click cheat-sheet export (<code>--summary</code>).</li>
           </ul>
@@ -663,7 +663,7 @@
           <ul>
             <li><strong>Docker Socket Proxy (<code>127.0.0.1:2375</code>):</strong> Read-only API, loopback-only for host-mode <code>beszel-agent</code>.</li>
             <li><strong>Mosquitto MQTT (<code>127.0.0.1:1883</code>):</strong> Loopback-only (for host-mode HA) + internal bridge; WebSocket port <code>9001</code> removed to block browser cross-site WebSocket hijacking.</li>
-            <li><strong>Frigate Unauthenticated API (<code>127.0.0.1:5000</code>):</strong> Loopback-only for HA integration; users access authenticated HTTPS <code>:8971</code>.</li>
+            <li><strong>Frigate Unauthenticated API (<code>127.0.0.1:5080</code>):</strong> Moved off <code>:5000</code> to avoid macOS AirPlay Receiver; loopback-only for HA integration in Hardened mode while users access authenticated HTTPS <code>:8971</code>.</li>
             <li><strong>Dozzle (<code>127.0.0.1:8888</code> fail-closed):</strong> Stays loopback-only until <code>setup.py</code> generates bcrypt <code>data/dozzle/users.yml</code> and enables <code>DOZZLE_AUTH_PROVIDER=simple</code>.</li>
           </ul>
         </article>
@@ -953,7 +953,7 @@ python3 setup.py --connect-only</code></pre>
       { host: "0.0.0.0:3000/tcp", container: "3000", svc: "homepage", scope: "LAN / Tailscale", scopeClass: "b-blue", auth: "Dashboard (read-only)", notes: "Unified app dashboard; uses read-only docker-socket-proxy." },
       { host: "0.0.0.0:3001/tcp", container: "3001", svc: "uptime-kuma", scope: "LAN / Tailscale", scopeClass: "b-blue", auth: "Account (or 1-click Disable Auth in UI)", notes: "Uptime monitoring UI; supports Docker checks via http://docker-socket-proxy:2375." },
       { host: "0.0.0.0:8053/tcp", container: "80", svc: "pihole", scope: "LAN / Tailscale", scopeClass: "b-blue", auth: "PIHOLE_PASSWORD", notes: "Pi-hole v6 Web Admin UI (moved off :80 so NPM owns 80/443)." },
-      { host: "0.0.0.0:8080/tcp", container: "8080", svc: "rebel-iptv", scope: "LAN / Tailscale", scopeClass: "b-amber", auth: "Optional API key in UI", notes: "M3U/XMLTV/HDHomeRun server; docker.sock removed. Enable API key in Settings -> Security." },
+      { host: "0.0.0.0:8082/tcp", container: "8080", svc: "rebel-iptv", scope: "LAN / Tailscale", scopeClass: "b-amber", auth: "Optional API key in UI", notes: "M3U/XMLTV/HDHomeRun server (IPTV_PORT=8082 avoids :8080 conflicts); internal alias stays iptv:8080." },
       { host: "0.0.0.0:8085/tcp", container: "80", svc: "filebrowser", scope: "LAN / Tailscale", scopeClass: "b-blue", auth: "Simple: No login (FB_NOAUTH) | Hardened: Admin", notes: "Web file manager for MEDIA_PATH. Controlled by FILEBROWSER_NOAUTH from AUTH_MODE." },
       { host: "0.0.0.0:8086/tcp", container: "8080", svc: "stirling-pdf", scope: "LAN / Tailscale", scopeClass: "b-amber", auth: "Simple: No login | Hardened: Login enabled", notes: "Local PDF toolkit. Controlled by STIRLING_ENABLE_SECURITY from AUTH_MODE." },
       { host: "0.0.0.0:8090/tcp", container: "8090", svc: "beszel", scope: "LAN / Tailscale", scopeClass: "b-blue", auth: "Admin Account", notes: "Host & container telemetry UI; communicates with beszel-agent via Unix socket." },
@@ -963,9 +963,9 @@ python3 setup.py --connect-only</code></pre>
       { host: "0.0.0.0:9443/tcp", container: "9443", svc: "portainer", scope: "LAN / Tailscale", scopeClass: "b-amber", auth: "HTTPS Admin (5-min init lock)", notes: "Docker management GUI (only container with R/W docker.sock)." },
       { host: "0.0.0.0:21115–21117/tcp, 21116/udp", container: "21115–21117", svc: "rustdesk-hbbs / hbbr", scope: "LAN / Tailscale", scopeClass: "b-green", auth: "Mandatory Ed25519 key (-k _)", notes: "Encrypted remote desktop signaling & relay; rejects clients without id_ed25519.pub." },
       { host: "127.0.0.1:1883/tcp", container: "1883", svc: "mosquitto", scope: "Loopback + Bridge Only", scopeClass: "b-green", auth: "Host/Bridge isolated", notes: "Loopback-only for host-mode HA; bridge apps use mosquitto:1883. WS 9001 disabled." },
-      { host: "${FRIGATE_HTTP_BIND_IP}:5000/tcp", container: "5000", svc: "frigate", scope: "Simple: LAN | Hardened: Loopback", scopeClass: "b-green", auth: "Simple: No login | Hardened: Loopback API only", notes: "No-login HTTP UI in simple mode; restricted to 127.0.0.1 in hardened mode." },
+      { host: "${FRIGATE_HTTP_BIND_IP}:5080/tcp", container: "5000", svc: "frigate", scope: "Simple: LAN | Hardened: Loopback", scopeClass: "b-green", auth: "Simple: No login | Hardened: Loopback API only", notes: "No-login HTTP UI in simple mode (FRIGATE_HTTP_PORT=5080 avoids macOS AirPlay :5000); restricted to 127.0.0.1 in hardened mode." },
       { host: "0.0.0.0:8971/tcp, 8554, 8555", container: "8971, 8554, 8555", svc: "frigate", scope: "LAN / Tailscale", scopeClass: "b-blue", auth: "HTTPS Admin Account", notes: "Authenticated Frigate UI (:8971) + RTSP/WebRTC restream." },
-      { host: "0.0.0.0:8081/tcp", container: "8080", svc: "zigbee2mqtt", scope: "LAN / Tailscale", scopeClass: "b-green", auth: "Simple: No login | Hardened: ZIGBEE_AUTH_TOKEN", notes: "Controlled by ZIGBEE2MQTT_CONFIG_FRONTEND_AUTH_TOKEN from AUTH_MODE." },
+      { host: "0.0.0.0:8099/tcp", container: "8080", svc: "zigbee2mqtt", scope: "LAN / Tailscale", scopeClass: "b-green", auth: "Simple: No login | Hardened: ZIGBEE_AUTH_TOKEN", notes: "ZIGBEE_PORT=8099 avoids :8081 conflicts. Controlled by ZIGBEE2MQTT_CONFIG_FRONTEND_AUTH_TOKEN from AUTH_MODE." },
       { host: "0.0.0.0:2283/tcp", container: "2283", svc: "immich-server", scope: "LAN / Tailscale", scopeClass: "b-blue", auth: "User Accounts", notes: "Postgres & Valkey stay strictly internal on smarthome bridge (no host ports)." },
       { host: "0.0.0.0:8222/tcp", container: "80", svc: "vaultwarden", scope: "LAN / Tailscale", scopeClass: "b-amber", auth: "Vault Accounts (HTTPS req.)", notes: "Use HTTPS via NPM or Tailscale Serve; set VAULTWARDEN_SIGNUPS=false after onboarding." },
       { host: "0.0.0.0:9925/tcp", container: "9000", svc: "mealie", scope: "LAN / Tailscale", scopeClass: "b-blue", auth: "User Accounts", notes: "Flip ALLOW_SIGNUP=false in compose after creating family accounts." },
@@ -1109,7 +1109,7 @@ python3 setup.py --connect-only</code></pre>
         tier: "core",
         cats: ["core", "media"],
         network: "smarthome bridge (alias: iptv)",
-        ports: "0.0.0.0:8080 -> 8080",
+        ports: "0.0.0.0:8082 -> 8080 (IPTV_PORT)",
         proxy: "http://iptv.<LOCAL_DOMAIN> -> http://iptv:8080",
         volumes: ["./data/rebel-iptv -> /app/data"],
         env: "TZ",
@@ -1403,7 +1403,7 @@ python3 setup.py --connect-only</code></pre>
         profile: "zigbee",
         cats: ["optional", "smart"],
         network: "smarthome bridge",
-        ports: "0.0.0.0:8081 -> 8080",
+        ports: "0.0.0.0:8099 -> 8080 (ZIGBEE_PORT)",
         proxy: "http://zigbee.<LOCAL_DOMAIN> -> http://zigbee2mqtt:8080",
         volumes: ["./data/zigbee2mqtt -> /app/data (+ docker-compose.zigbee-usb.yml when Linux /dev/... is configured)"],
         env: "TZ, ZIGBEE2MQTT_CONFIG_SERIAL_PORT=${ZIGBEE_SERIAL_PORT}, ZIGBEE2MQTT_CONFIG_FRONTEND_AUTH_TOKEN=${ZIGBEE_AUTH_TOKEN}",
@@ -1422,7 +1422,7 @@ python3 setup.py --connect-only</code></pre>
         profile: "frigate",
         cats: ["optional", "smart", "security"],
         network: "smarthome bridge",
-        ports: "${FRIGATE_HTTP_BIND_IP:-127.0.0.1}:5000 -> 5000 (Simple: LAN no-auth | Hardened: loopback only), 0.0.0.0:8971 -> 8971 (HTTPS Auth), 8554, 8555",
+        ports: "${FRIGATE_HTTP_BIND_IP:-127.0.0.1}:${FRIGATE_HTTP_PORT:-5080} -> 5000 (Simple: LAN no-auth | Hardened: loopback only), 0.0.0.0:8971 -> 8971 (HTTPS Auth), 8554, 8555",
         proxy: "http://cameras.<LOCAL_DOMAIN> -> Simple: http://frigate:5000 | Hardened: https://frigate:8971",
         volumes: ["./data/frigate/config -> /config", "./data/frigate/media -> /media/frigate", "tmpfs 512 MB -> /tmp/cache"],
         env: "TZ; shm_size: 256mb (increase to 512mb+ for multiple 4K streams)",

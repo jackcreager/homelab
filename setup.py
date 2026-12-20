@@ -179,11 +179,11 @@ def seed_starter_configs(data_dir: Path, enabled_profiles: list[str]) -> list[st
 
 APP_HOST_PORTS: dict[str, list[int]] = {
     "homeassistant": [8123],
-    "zigbee": [8081, 1883],
-    "frigate": [5000, 8971, 8554, 8555],
+    "zigbee": [8099, 1883],
+    "frigate": [5080, 8971, 8554, 8555],
     "scrypted": [10443, 11080],
     "jellyfin": [8096],
-    "iptv": [8080],
+    "iptv": [8082],
     "immich": [2283],
     "audiobookshelf": [13378],
     "jellyseerr": [5055],
@@ -200,6 +200,15 @@ APP_HOST_PORTS: dict[str, list[int]] = {
     "uptime-kuma": [3001],
     "beszel": [8090],
     "dozzle": [8888],
+}
+
+# Host ports that can be cleanly overridden via .env without editing docker-compose.yml
+APP_PORT_ENV_OVERRIDES: dict[str, tuple[str, int]] = {
+    "homepage": ("HOMEPAGE_PORT", 3000),
+    "iptv": ("IPTV_PORT", 8082),
+    "dozzle": ("DOZZLE_PORT", 8888),
+    "zigbee": ("ZIGBEE_PORT", 8099),
+    "frigate": ("FRIGATE_HTTP_PORT", 5080),
 }
 
 APP_PRIMARY_CONTAINERS: dict[str, str] = {
@@ -329,46 +338,95 @@ def probe_tcp_port(port: int) -> bool:
     return False
 
 
-def _port_conflict_hint(port: int) -> str:
+def identify_port_owner(port: int) -> str:
+    """Best-effort lookup of the local process listening on TCP `port` (macOS/Linux lsof)."""
+    lsof_bin = shutil.which("lsof")
+    if not lsof_bin:
+        return ""
+    try:
+        res = subprocess.run(
+            [lsof_bin, "-nP", f"-iTCP:{port}", "-sTCP:LISTEN"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=1.5,
+            check=False,
+        )
+        if res.returncode == 0 and res.stdout:
+            lines = [ln.strip() for ln in res.stdout.splitlines() if ln.strip()]
+            if len(lines) >= 2:
+                cols = lines[1].split()
+                if len(cols) >= 2:
+                    return f"{cols[0]} (PID {cols[1]})"
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return ""
+
+
+def _port_conflict_hint(port: int, owner: str = "", env_var: str = "") -> str:
     os_name = platform.system()
+    owner_bit = f"Used by {owner}. " if owner else ""
+    override_bit = f" You can override {env_var} in .env if needed." if env_var else ""
     if port == 53:
-        return "Disable systemd-resolved DNSStubListener=no on Linux or stop another DNS server." if os_name == "Linux" else "Another local DNS service is using port 53."
+        base = "Disable systemd-resolved DNSStubListener=no on Linux or stop another DNS server." if os_name == "Linux" else "Another local DNS service is using port 53."
+        return owner_bit + base
     if port in (80, 443):
-        return "Another web server or reverse proxy (Nginx/Apache/Caddy/IIS) is already listening."
+        return owner_bit + "Another web server or reverse proxy (Nginx/Apache/Caddy/IIS) is already listening."
     if port == 5000 and os_name == "Darwin":
-        return "macOS AirPlay Receiver uses port 5000 (System Settings -> General -> AirDrop & Handoff)."
+        return owner_bit + "macOS AirPlay Receiver uses port 5000 (System Settings -> General -> AirDrop & Handoff)." + override_bit
     if port == 3000:
-        return "A local dev server (Node/Grafana) is already using port 3000."
-    return f"Another local process is already listening on TCP port {port}."
+        return owner_bit + "A local dev server (Node/Grafana) is already using port 3000." + override_bit
+    return (owner_bit + f"Another local process is already listening on TCP port {port}." + override_bit).strip()
 
 
-def check_port_conflicts(enabled_profiles: list[str] | None = None, running_containers: set[str] | None = None) -> list[dict]:
+def _profile_ports(prof: str, env: dict[str, str] | None = None) -> list[int]:
+    ports = list(APP_HOST_PORTS.get(prof, []))
+    if env and prof in APP_PORT_ENV_OVERRIDES:
+        env_key, default_port = APP_PORT_ENV_OVERRIDES[prof]
+        raw = str(env.get(env_key, "")).strip()
+        if raw.isdigit():
+            custom_port = int(raw)
+            if 1 <= custom_port <= 65535 and default_port in ports:
+                ports = [custom_port if p == default_port else p for p in ports]
+    return ports
+
+
+def check_port_conflicts(
+    enabled_profiles: list[str] | None = None,
+    running_containers: set[str] | None = None,
+    env: dict[str, str] | None = None,
+) -> list[dict]:
     """Detect host TCP port conflicts for non-running selected apps (skips already-running stack containers)."""
     running = get_running_containers() if running_containers is None else running_containers
     profiles = list(APP_HOST_PORTS.keys()) if enabled_profiles is None else [p for p in enabled_profiles if p in APP_HOST_PORTS]
 
     # Probe each unique needed port once
     ports_to_check: set[int] = set()
-    active_profiles: list[str] = []
+    active_profiles: list[tuple[str, list[int]]] = []
     for prof in profiles:
         cname = APP_PRIMARY_CONTAINERS.get(prof, prof)
         if cname in running:
             continue
-        active_profiles.append(prof)
-        ports_to_check.update(APP_HOST_PORTS[prof])
+        p_list = _profile_ports(prof, env)
+        active_profiles.append((prof, p_list))
+        ports_to_check.update(p_list)
 
     busy_ports = {p for p in ports_to_check if probe_tcp_port(p)}
+    owners = {p: identify_port_owner(p) for p in busy_ports}
     conflicts: list[dict] = []
-    for prof in active_profiles:
+    for prof, p_list in active_profiles:
         app_name = APP_BY_PROFILE[prof]["name"] if prof in APP_BY_PROFILE else prof
-        for port in APP_HOST_PORTS[prof]:
+        env_key = APP_PORT_ENV_OVERRIDES[prof][0] if prof in APP_PORT_ENV_OVERRIDES else ""
+        for port in p_list:
             if port in busy_ports:
                 conflicts.append(
                     {
                         "profile": prof,
                         "name": app_name,
                         "port": port,
-                        "hint": _port_conflict_hint(port),
+                        "process": owners.get(port, ""),
+                        "env_var": env_key,
+                        "hint": _port_conflict_hint(port, owner=owners.get(port, ""), env_var=env_key),
                     }
                 )
     return conflicts
@@ -545,7 +603,7 @@ APP_CATALOG = [
         "ram": "light",
         "ram_mb": 90,
         "containers": 2,
-        "direct_url": "http://{host_ip}:8081",
+        "direct_url": "http://{host_ip}:8099",
         "proxy": ("zigbee", "http", "zigbee2mqtt", 8080),
         "auth_simple": "No login in simple mode",
         "url": "https://www.zigbee2mqtt.io/",
@@ -558,11 +616,11 @@ APP_CATALOG = [
         "ram": "heavy",
         "ram_mb": 900,
         "containers": 2,
-        "direct_url": "http://{host_ip}:5000",
+        "direct_url": "http://{host_ip}:5080",
         "direct_url_hardened": "https://{host_ip}:8971",
         "proxy": ("cameras", "http", "frigate", 5000),
         "proxy_hardened": ("cameras", "https", "frigate", 8971),
-        "auth_simple": "No login on :5000 in simple mode",
+        "auth_simple": "No login on :5080 in simple mode",
         "url": "https://frigate.video/",
     },
     {
@@ -600,7 +658,7 @@ APP_CATALOG = [
         "ram": "light",
         "ram_mb": 80,
         "containers": 1,
-        "direct_url": "http://{host_ip}:8080",
+        "direct_url": "http://{host_ip}:8082",
         "proxy": ("iptv", "http", "iptv", 8080),
         "auth_simple": "No login by default",
         "url": "https://rebeliptv.com/",
@@ -1206,6 +1264,13 @@ PAPERLESS_ADMIN_PASSWORD={g("PAPERLESS_ADMIN_PASSWORD", "changeme-paperless")}
 PAPERLESS_OCR_LANGUAGE={g("PAPERLESS_OCR_LANGUAGE", "eng")}
 ZIGBEE_DEVICE={g("ZIGBEE_DEVICE", "/dev/ttyACM0")}
 ZIGBEE_SERIAL_PORT={g("ZIGBEE_SERIAL_PORT", "/dev/ttyACM0")}
+
+# Optional Host Port Overrides (defaults avoid macOS AirPlay :5000, :8080 & :8081 collisions)
+HOMEPAGE_PORT={g("HOMEPAGE_PORT", "3000")}
+IPTV_PORT={g("IPTV_PORT", "8082")}
+DOZZLE_PORT={g("DOZZLE_PORT", "8888")}
+ZIGBEE_PORT={g("ZIGBEE_PORT", "8099")}
+FRIGATE_HTTP_PORT={g("FRIGATE_HTTP_PORT", "5080")}
 
 # -----------------------------------------------------------------------------
 # Optional: Live Homepage API Widgets (uncomment matching labels in docker-compose.yml)
@@ -2119,7 +2184,7 @@ def run_wizard(configure_only: bool = False) -> int:
         dim(
             "  Simple / Internal-Only (Recommended for a private home LAN with no port forwarding):\n"
             "    - Disables optional logins wherever an app supports it:\n"
-            "      Paperless-ngx (auto-login), Stirling-PDF, FileBrowser, Dozzle, Zigbee2MQTT, Frigate (:5000)\n"
+            "      Paperless-ngx (auto-login), Stirling-PDF, FileBrowser, Dozzle, Zigbee2MQTT, Frigate (:5080)\n"
             "    - Uptime Kuma has a 1-click 'Disable Auth' toggle in its UI Settings.\n"
             "    - Apps that always require an account upstream (Home Assistant, Jellyfin, Portainer,\n"
             "      Pi-hole, NPM, Beszel, Immich, Vaultwarden) still keep their required login.\n\n"
@@ -2140,7 +2205,7 @@ def run_wizard(configure_only: bool = False) -> int:
     # -------------------------------------------------------------------------
     section(4, total_steps, "Essentials — Install Folder, Host IP & Local Login")
 
-    conflicts = check_port_conflicts(chosen_profiles)
+    conflicts = check_port_conflicts(chosen_profiles, env=existing)
     if conflicts:
         print(yellow("  [warn] Detected busy host port(s) for selected non-running apps:"))
         for c in conflicts:
