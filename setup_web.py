@@ -116,6 +116,9 @@ def build_state() -> dict:
             "IMMICH_UPLOAD_PATH": env.get("IMMICH_UPLOAD_PATH") or "./data/immich/library",
             "VAULTWARDEN_SIGNUPS": env.get("VAULTWARDEN_SIGNUPS") or "true",
             "DIUN_SCHEDULE": env.get("DIUN_SCHEDULE") or "0 8 * * *",
+            "DIUN_DISCORD_WEBHOOK": env.get("DIUN_DISCORD_WEBHOOK") or "",
+            "DIUN_NTFY_ENDPOINT": env.get("DIUN_NTFY_ENDPOINT") or "https://ntfy.sh",
+            "DIUN_NTFY_TOPIC": env.get("DIUN_NTFY_TOPIC") or "",
         },
         "categories": setup.APP_CATEGORIES,
         "presets": setup.APP_PRESETS,
@@ -227,8 +230,15 @@ def validate_and_save_payload(payload: dict) -> tuple[bool, list[str], dict[str,
         )
     if payload.get("DIUN_SCHEDULE"):
         values["DIUN_SCHEDULE"] = _clean(payload, "DIUN_SCHEDULE")
+    if "DIUN_DISCORD_WEBHOOK" in payload:
+        values["DIUN_DISCORD_WEBHOOK"] = _clean(payload, "DIUN_DISCORD_WEBHOOK")
+    if "DIUN_NTFY_ENDPOINT" in payload:
+        values["DIUN_NTFY_ENDPOINT"] = _clean(payload, "DIUN_NTFY_ENDPOINT") or "https://ntfy.sh"
+    if "DIUN_NTFY_TOPIC" in payload:
+        values["DIUN_NTFY_TOPIC"] = _clean(payload, "DIUN_NTFY_TOPIC")
 
     notes = setup.apply_auth_mode_env(auth_mode, values, profiles)
+    notes.extend(setup.write_diun_env_file(values, profiles))
 
     if create_media and (setup.MEDIA_CONSUMERS & profile_set):
         media_dir = Path(media_path)
@@ -512,6 +522,7 @@ WEB_HTML = r"""<!DOCTYPE html>
       <div class="top-actions">
         <a class="btn sm" href="/user-guide.html" target="_blank" rel="noopener">User Guide</a>
         <a class="btn sm" href="/technical-guide.html" target="_blank" rel="noopener">Technical Guide</a>
+        <button class="btn sm" id="updateBtn" type="button">Update Apps</button>
         <button class="btn sm" id="backupBtn" type="button">Create Backup</button>
         <button class="btn sm danger" id="shutdownBtn" type="button">Stop Setup Server</button>
       </div>
@@ -681,6 +692,29 @@ WEB_HTML = r"""<!DOCTYPE html>
           <input id="f_RUSTDESK_RELAY_HOST" type="text" placeholder="Leave blank to use HOST_IP" />
           <small>Runs in strict encrypted-only mode (<code>-k _</code>) over LAN &amp; Tailscale.</small>
         </div>
+        <div class="field" id="grpDiunSchedule">
+          <label for="f_DIUN_SCHEDULE">Diun Update Check Schedule (Cron)</label>
+          <input id="f_DIUN_SCHEDULE" type="text" placeholder="0 8 * * *" />
+          <small>Checks selected container images for updates (default: daily at 8:00 AM; never auto-restarts).</small>
+        </div>
+        <div class="field" id="grpDiunDiscord">
+          <label for="f_DIUN_DISCORD_WEBHOOK">Diun Discord Webhook URL (Optional)</label>
+          <div class="input-row">
+            <input id="f_DIUN_DISCORD_WEBHOOK" type="password" placeholder="https://discord.com/api/webhooks/..." />
+            <button class="btn sm toggle-pw" data-target="f_DIUN_DISCORD_WEBHOOK" type="button">Show</button>
+          </div>
+          <small>Auto-wired into <code>data/diun/diun.env</code> (no <code>docker-compose.yml</code> edits needed).</small>
+        </div>
+        <div class="field" id="grpDiunNtfy">
+          <label for="f_DIUN_NTFY_TOPIC">Diun ntfy.sh Phone Alert Topic (Optional)</label>
+          <input id="f_DIUN_NTFY_TOPIC" type="text" placeholder="my-homelab-updates-8472 (or leave blank)" />
+          <small>Subscribe to this topic in the free ntfy phone app for push notifications.</small>
+        </div>
+        <div class="field" id="grpDiunNtfyUrl">
+          <label for="f_DIUN_NTFY_ENDPOINT">Diun ntfy Server URL</label>
+          <input id="f_DIUN_NTFY_ENDPOINT" type="text" placeholder="https://ntfy.sh" />
+          <small>Default <code>https://ntfy.sh</code>, or your own self-hosted ntfy endpoint.</small>
+        </div>
       </div>
     </section>
 
@@ -746,7 +780,7 @@ WEB_HTML = r"""<!DOCTYPE html>
     }
 
     function setBusy(busy, msg) {
-      ["saveOnlyBtn", "connectOnlyBtn", "launchBtn", "backupBtn", "refreshBtn"].forEach((id) => {
+      ["saveOnlyBtn", "connectOnlyBtn", "launchBtn", "updateBtn", "backupBtn", "refreshBtn"].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.disabled = busy;
       });
@@ -805,6 +839,7 @@ WEB_HTML = r"""<!DOCTYPE html>
       const hasNpm = selectedProfiles.has("npm");
       const hasTs = selectedProfiles.has("tailscale");
       const hasRd = selectedProfiles.has("rustdesk");
+      const hasDiun = selectedProfiles.has("diun");
 
       document.getElementById("fieldMediaPath").classList.toggle("hidden", !hasMedia);
       document.getElementById("fieldHaHost").classList.toggle("hidden", !hasHa);
@@ -818,8 +853,12 @@ WEB_HTML = r"""<!DOCTYPE html>
       document.getElementById("grpTsKey").classList.toggle("hidden", !hasTs);
       document.getElementById("grpTsRoutes").classList.toggle("hidden", !hasTs);
       document.getElementById("grpRustdesk").classList.toggle("hidden", !hasRd);
+      document.getElementById("grpDiunSchedule").classList.toggle("hidden", !hasDiun);
+      document.getElementById("grpDiunDiscord").classList.toggle("hidden", !hasDiun);
+      document.getElementById("grpDiunNtfy").classList.toggle("hidden", !hasDiun);
+      document.getElementById("grpDiunNtfyUrl").classList.toggle("hidden", !hasDiun);
 
-      const anyCreds = hasPihole || hasNpm || hasTs || hasRd;
+      const anyCreds = hasPihole || hasNpm || hasTs || hasRd || hasDiun;
       document.getElementById("noExtraCredsMsg").classList.toggle("hidden", anyCreds);
       document.getElementById("credGrid").classList.toggle("hidden", !anyCreds);
       document.getElementById("connectOnlyBtn").classList.toggle("hidden", !hasNpm);
@@ -981,6 +1020,10 @@ WEB_HTML = r"""<!DOCTYPE html>
         TS_ROUTES: document.getElementById("f_TS_ROUTES").value,
         TS_EXIT_NODE: document.getElementById("f_TS_EXIT_NODE").checked,
         RUSTDESK_RELAY_HOST: document.getElementById("f_RUSTDESK_RELAY_HOST").value,
+        DIUN_SCHEDULE: document.getElementById("f_DIUN_SCHEDULE").value,
+        DIUN_DISCORD_WEBHOOK: document.getElementById("f_DIUN_DISCORD_WEBHOOK").value,
+        DIUN_NTFY_TOPIC: document.getElementById("f_DIUN_NTFY_TOPIC").value,
+        DIUN_NTFY_ENDPOINT: document.getElementById("f_DIUN_NTFY_ENDPOINT").value,
         PROFILES: Array.from(selectedProfiles),
       };
     }
@@ -988,7 +1031,7 @@ WEB_HTML = r"""<!DOCTYPE html>
     function hydrateForm(state) {
       STATE = state;
       const e = state.env;
-      ["TZ","HOST_IP","LOCAL_DOMAIN","MEDIA_PATH","PIHOLE_PASSWORD","PIHOLE_UPSTREAM_DNS","NPM_EMAIL","NPM_PASSWORD","TS_HOSTNAME","TS_AUTHKEY","TS_ROUTES","RUSTDESK_RELAY_HOST"].forEach((k) => {
+      ["TZ","HOST_IP","LOCAL_DOMAIN","MEDIA_PATH","PIHOLE_PASSWORD","PIHOLE_UPSTREAM_DNS","NPM_EMAIL","NPM_PASSWORD","TS_HOSTNAME","TS_AUTHKEY","TS_ROUTES","RUSTDESK_RELAY_HOST","DIUN_SCHEDULE","DIUN_DISCORD_WEBHOOK","DIUN_NTFY_TOPIC","DIUN_NTFY_ENDPOINT"].forEach((k) => {
         const el = document.getElementById("f_" + k);
         if (el) el.value = e[k] || "";
       });
@@ -1129,6 +1172,23 @@ WEB_HTML = r"""<!DOCTYPE html>
         }
       } finally {
         setBusy(false, "Proxy wiring complete.");
+      }
+    });
+
+    document.getElementById("updateBtn").addEventListener("click", async () => {
+      if (!confirm("Create a safety backup, pull the latest Docker images for your selected apps, restart updated containers, and clean up old images?")) return;
+      clearAlert();
+      setBusy(true, "Backing up, pulling latest images, and updating containers (this may take 1-3 minutes)...");
+      try {
+        const res = await api("/api/update", {});
+        showLog(res.log || "");
+        if (!res.ok) showAlert("error", "<strong>Update failed:</strong> " + escHtml(res.error || "Check output log below. Your backup is safe in ./backups/."));
+        else {
+          showAlert("ok", "<strong>All Apps Updated!</strong> Safety backup saved in <code>./backups/</code> and old images cleaned up.");
+          await loadState();
+        }
+      } finally {
+        setBusy(false, "Update finished.");
       }
     });
 
@@ -1332,6 +1392,16 @@ def make_handler(csrf_token: str, server_ref: list[ThreadingHTTPServer], bound_h
                         auth_mode=env.get("AUTH_MODE", "simple"),
                     )
                 self._send_json(HTTPStatus.OK, {"ok": ok, "log": strip_ansi(buf.getvalue())})
+                return
+
+            if path == "/api/update":
+                buf = io.StringIO()
+                try:
+                    with contextlib.redirect_stdout(buf):
+                        rc = setup.run_update(skip_backup=bool(payload.get("skip_backup", False)))
+                    self._send_json(HTTPStatus.OK, {"ok": rc == 0, "log": strip_ansi(buf.getvalue())})
+                except Exception as exc:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": str(exc), "log": strip_ansi(buf.getvalue())})
                 return
 
             if path == "/api/backup":

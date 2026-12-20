@@ -28,7 +28,7 @@ Every service, config file, reverse-proxy rule, local DNS record (`*.home.lan`),
 
 - **100% Bespoke Per-App Selection** — **Every single app** (all 24 apps across 28 containers) uses Docker Compose `profiles:` (**0 MB RAM** until selected). Both the Browser UI (`setup.py --web`) and Terminal Wizard (`setup.py`) let you pick each container individually—or start from a preset—and only prompt for `.env` settings needed by the apps you chose.
 - **Simple (Internal-Only) vs Hardened Login Modes (`AUTH_MODE`)** — Choose **Simple / Internal-Only** for a private home LAN box to automatically disable optional logins wherever supported (**Paperless-ngx** auto-login, **Stirling-PDF**, **FileBrowser**, **Dozzle**, **Zigbee2MQTT**, **Frigate `:5000`**; plus Uptime Kuma's 1-click *Disable Auth* in UI), or **Hardened** to enforce logins/tokens everywhere.
-- **1-Command Fresh Linux Bootstrap** — [`bootstrap.sh`](./bootstrap.sh) turns a fresh Ubuntu/Debian mini-PC into a running homelab over SSH: installs Docker Engine + Compose v2, frees Port 53 from `systemd-resolved`, enables IP forwarding for Tailscale, clones the repo, and launches the Web Setup Wizard.
+- **1-Command Fresh Linux Bootstrap** — [`linux/bootstrap.sh`](./linux/bootstrap.sh) turns a fresh Ubuntu/Debian mini-PC into a running homelab over SSH: installs headless Docker Engine + Compose v2, frees Port 53 from `systemd-resolved`, enables IP forwarding for Tailscale, clones the repo, and launches the Web Setup Wizard.
 - **Pre-Wired Networking & Local DNS** — Pinned Docker bridge network (`smarthome`, `172.30.0.0/24`) with static IPs for core infrastructure, Pi-hole v6 local DNS + DNSSEC for all 22 `*.home.lan` hostnames, automatic Linux **host networking** (`docker-compose.ha-host.yml`) for Home Assistant LAN IoT discovery, and pre-configured `trusted_proxies` so `ha.home.lan` works with zero `400 Bad Request` errors.
 - **Zero Port Forwarding Remote Access** — Tailscale kernel-mode subnet router (plus optional exit node) and a private encrypted RustDesk ID/relay server (`-k _`) give you full LAN, `*.home.lan`, Pi-hole, and remote desktop access from anywhere without opening router ports.
 - **Defense-in-Depth Container Hardening** — Read-only `docker-socket-proxy` (`POST=0`, `EXEC=0`, auto-started only when a monitoring app is selected) replaces raw `docker.sock` mounts, `security_opt: no-new-privileges:true` across app containers, log rotation (`10 MB × 3`), Stirling-PDF memory capping, and `chmod 600` on `.env` and backups.
@@ -111,20 +111,21 @@ Nothing is installed unless you choose it (**0 MB RAM** while disabled). Shared 
 | **OS** | Ubuntu / Debian Linux, macOS, or Windows | Ubuntu Server / Debian on a dedicated mini-PC or Intel NUC |
 | **RAM** | 4–8 GB *(core stack idles at ~1.8–2.5 GB)* | 16 GB+ *(if running Immich, Frigate, and Paperless together)* |
 | **Storage** | 32 GB SSD + media storage | 256 GB+ NVMe SSD + external/NAS media drive |
-| **Software** | Docker Engine / Desktop with Compose v2 + Python 3 | *(Installed automatically on Ubuntu/Debian by `bootstrap.sh`)* |
+| **Software** | Docker Engine / Desktop with Compose v2 + Python 3 | *(Installed automatically by `linux/`, `macos/`, or `windows/` installers)* |
 
 ---
 
 ## Quick Start
 
-### Option 1: Zero-Prerequisite Automatic Installer (Windows, macOS & Linux — Easiest!)
+### Option 1: All-in-One OS Launcher (Windows, macOS & Linux — Easiest!)
 
-Downloaded this repo on a machine with **no Python or Docker installed yet**? Run the matching automatic installer — **Docker Desktop is completely optional** on every OS (works equally well on headless servers, Mac Minis, Linux NUCs, and desktops):
+One script per OS handles **everything** — installing missing **Python 3** & **Docker** (**Docker Desktop is optional** on every OS), first-time setup, starting/stopping, backups, adding/removing apps, and one-click safe updates:
 
-- **Linux (Headless Server, NUC, or Desktop):** Run **`bash install.sh`** *(uses [`bootstrap.sh`](./bootstrap.sh) to install **headless Docker Engine + Compose v2** — zero Docker Desktop, frees Port 53, and launches the wizard)*
-- **macOS (Desktop or Headless Mac Mini):** Double-click **[`install.command`](./install.command)** in Finder *(or run `bash install.sh` in Terminal)* — installs Python 3 and lets you choose **Headless Colima + Docker Engine** (no GUI/account), **Docker Desktop**, or skip (also auto-detects existing Colima, OrbStack, or Docker Desktop!).
-- **Windows 10 / 11:** Double-click **[`install.bat`](./install.bat)** *(or run `.\install.ps1` in PowerShell)* — installs Python 3.12 via `winget` and lets you choose **Docker Desktop**, **Headless Docker Engine inside WSL2 Ubuntu** (no Docker Desktop GUI/license), or skip.
-- **Useful installer flags:** `--cli` *(terminal wizard instead of browser UI)*, `--headless` / `--engine` *(skip Docker Desktop and GUI prompts automatically)*, `--desktop` *(prefer Docker Desktop)*, `--apps` *(jump straight into the Bespoke App Manager)*.
+- **Windows 10 / 11:** Open [`windows/`](./windows/) and double-click **[`windows/homelab.bat`](./windows/homelab.bat)** *(or run `.\windows\homelab.ps1` in PowerShell — lets you choose Docker Desktop OR headless Docker Engine inside WSL2 Ubuntu)*
+- **macOS (Desktop or Headless Mac Mini):** Open [`macos/`](./macos/) and double-click **[`macos/homelab.command`](./macos/homelab.command)** in Finder *(or run `bash macos/homelab.sh` — lets you choose **Headless Colima + Docker Engine** OR **Docker Desktop**, and auto-detects OrbStack/Colima/Desktop)*
+- **Linux (Headless Server, NUC, or Desktop):** Open [`linux/`](./linux/) and run **`bash linux/homelab.sh`** *(uses [`linux/bootstrap.sh`](./linux/bootstrap.sh) for **headless Docker Engine + Compose v2** — zero Docker Desktop)*
+
+On first run, it automatically installs prerequisites and opens the **Setup Wizard**. On returning runs, it opens a simple numbered menu — or pass any subcommand directly: `setup`, `cli`, `start`, `update`, `apps`, `backup`, `stop`, `status` *(plus `--headless`, `--desktop`, `--no-backup`)*.
 
 ### Option 2: Fresh Ubuntu / Debian Mini-PC or Intel NUC over SSH (1-Command Bootstrap)
 
@@ -136,10 +137,10 @@ Start from a brand-new Linux server without even cloning the repo first:
    ```
 2. **Run the one-command bootstrap:**
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/jackcreager/homelab/main/bootstrap.sh | bash -s -- --web
+   curl -fsSL https://raw.githubusercontent.com/jackcreager/homelab/main/linux/bootstrap.sh | bash -s -- --web
    ```
    > [!NOTE]
-   > Prefer inspecting before executing? Download [`bootstrap.sh`](./bootstrap.sh) first, review it, and run `bash bootstrap.sh --web`. For pure terminal setup over SSH without port forwarding, omit `--web` and run `cd ~/homelab && python3 setup.py`.
+   > Prefer inspecting before executing? Download [`linux/bootstrap.sh`](./linux/bootstrap.sh) first, review it, and run `bash bootstrap.sh --web`. For pure terminal setup over SSH without port forwarding, omit `--web` and run `cd ~/homelab && python3 setup.py`.
 3. **Open [`http://127.0.0.1:8765`](http://127.0.0.1:8765) on your laptop** — pick the exact apps you want, choose **Simple (Internal-Only)** or **Hardened** logins, review auto-detected settings, and click **Save, Launch & Auto-Wire**.
 
 ### Option 3: Already Have Python 3 & Docker Installed?
@@ -167,20 +168,29 @@ Once complete, open your dashboard at **`http://<HOST_IP>:3000`** (or `http://ho
    - `MEDIA_PATH` — path to your Movies/TV directory
    - `TS_AUTHKEY` & `TS_ROUTES` — optional Tailscale reusable key and LAN CIDR (e.g., `172.30.0.0/24,192.168.1.0/24`)
 2. Start the stack and auto-wire proxy hosts:
-   - **macOS / Linux:** `./start.sh`
-   - **Windows (PowerShell):** `.\start.ps1`
+   - **Linux:** `./linux/homelab.sh start`
+   - **macOS:** `./macos/homelab.sh start`
+   - **Windows (PowerShell):** `.\windows\homelab.ps1 start`
 
 </details>
 
-### Management CLI Reference
+### Management & One-Click Updates
+
+To safely update your stack anytime (automatically creates a `chmod 600` safety backup in `./backups/`, updates scripts via `git pull --ff-only` if clean, downloads latest images for your selected apps, restarts only changed containers, and cleans up old images):
+
+- **Windows:** Double-click **[`windows/homelab.bat`](./windows/homelab.bat)** → pick **3 (Update)** *(or run `.\windows\homelab.ps1 update`)*
+- **macOS:** Double-click **[`macos/homelab.command`](./macos/homelab.command)** → pick **3 (Update)** *(or run `./macos/homelab.sh update`)*
+- **Linux / SSH:** Run **`./linux/homelab.sh update`** *(or `python3 setup.py --update`)*
+- **Browser UI:** Click **Update Apps** in the top bar of `python3 setup.py --web`
 
 | Command | Description |
 | :--- | :--- |
 | `python3 setup.py --web` | Launch the local browser setup wizard (`--host`, `--port`, `--no-browser`) |
-| `python3 setup.py --apps` | Interactively enable/disable optional add-on profiles and apply immediately |
-| `python3 setup.py --configure-only` | Configure `.env` and add-on profiles without starting containers |
-| `python3 setup.py --connect-only` | Rotate default NPM login if needed, re-wire proxy hosts, and print live Tailscale/RustDesk/FileBrowser info |
-| `python3 setup.py --backup` | Create a timestamped `.tar.gz` snapshot of `.env`, `docker-compose.yml`, and `./data/` (excluding Jellyfin cache) in `./backups/` |
+| `python3 setup.py --apps` | Interactively pick/toggle any of the 24 apps and apply immediately |
+| `python3 setup.py --update` | Safe 1-step updater: backup → repo pull → pull images → recreate → prune (`--no-backup`, `--no-repo`) |
+| `python3 setup.py --configure-only` | Configure `.env` and app selection without starting containers |
+| `python3 setup.py --connect-only` | Rotate default NPM login if needed, re-wire proxy hosts, and print live Tailscale/RustDesk info |
+| `python3 setup.py --backup` | Create a `chmod 600` timestamped `.tar.gz` snapshot of `.env`, compose files, and `./data/` in `./backups/` |
 
 ---
 
@@ -237,7 +247,7 @@ A few services generate private credentials only after you create your personal 
    - **TV Guide Data Providers** → `+` → **XMLTV** → `http://iptv:8080/epg.xml`
    *(Append `?key=YOUR_KEY` if you enable Rebel IPTV security.)*
 5. **Nginx Proxy Manager (`http://<HOST_IP>:81`)** — If you configured custom `NPM_EMAIL` / `NPM_PASSWORD` in `.env`, `setup.py` automatically rotates NPM's default `admin@example.com` / `changeme` credentials on first boot.
-6. **Optional Homepage Widgets & Diun Notifications** — Add your API tokens (`PORTAINER_API_KEY`, `JELLYFIN_API_KEY`, `HA_LONG_LIVED_TOKEN`, `UPTIME_KUMA_SLUG`, `TS_API_KEY` / `TS_DEVICE_ID`, `BESZEL_EMAIL` / `BESZEL_PASSWORD`) or `DIUN_DISCORD_WEBHOOK` / `DIUN_NTFY_TOPIC` to `.env`, uncomment the matching labels in `docker-compose.yml`, and run `docker compose up -d`.
+6. **Optional Homepage Widgets** — Add your API tokens (`PORTAINER_API_KEY`, `JELLYFIN_API_KEY`, `HA_LONG_LIVED_TOKEN`, `UPTIME_KUMA_SLUG`, `TS_API_KEY` / `TS_DEVICE_ID`, `BESZEL_EMAIL` / `BESZEL_PASSWORD`) to `.env`, uncomment the matching labels in `docker-compose.yml`, and run `docker compose up -d`. *(Diun Discord/ntfy update alerts are already wired automatically via `setup.py` / `setup_web.py` into `data/diun/diun.env` — no compose editing required!)*
 
 <details>
 <summary><strong>Recommended Uptime Kuma Monitors (<code>http://&lt;HOST_IP&gt;:3001</code>)</strong></summary>
@@ -265,7 +275,7 @@ A few services generate private credentials only after you create your personal 
 
 ## Linux Host Tuning
 
-- **Port 53 / `systemd-resolved` (Ubuntu & Debian):** Automatically handled by [`bootstrap.sh`](./bootstrap.sh) via `/etc/systemd/resolved.conf.d/99-homelab-pihole.conf` so Pi-hole can bind `:53` while keeping host DNS intact.
+- **Port 53 / `systemd-resolved` (Ubuntu & Debian):** Automatically handled by [`linux/bootstrap.sh`](./linux/bootstrap.sh) via `/etc/systemd/resolved.conf.d/99-homelab-pihole.conf` so Pi-hole can bind `:53` while keeping host DNS intact.
 - **Home Assistant LAN Auto-Discovery & Bluetooth:** Host networking (`network_mode: host`) is enabled automatically on Linux via [`docker-compose.ha-host.yml`](./docker-compose.ha-host.yml). For local Bluetooth (BlueZ) devices, uncomment `/run/dbus:/run/dbus:ro` inside `docker-compose.ha-host.yml`.
 - **Intel QuickSync Hardware Transcoding:** Uncomment `devices: - /dev/dri:/dev/dri` under `jellyfin` in [`docker-compose.yml`](./docker-compose.yml).
 - **Optional Host Networking for Tailscale & RustDesk:** Uncomment `network_mode: host` under `tailscale` (with IP forwarding enabled via `/etc/sysctl.d/99-tailscale.conf`) or `rustdesk-hbbs` / `rustdesk-hbbr` for direct LAN IP binding and optimal NAT hole-punching.
@@ -276,14 +286,13 @@ A few services generate private credentials only after you create your personal 
 
 ```text
 homelab/
-├── install.bat / install.ps1   # Foolproof Windows installer (auto-installs Python + Docker Desktop)
-├── install.command / install.sh# Foolproof macOS/Linux installer (auto-installs Python + Docker)
-├── bootstrap.sh                # 1-command Ubuntu/Debian fresh host installer over SSH
+├── linux/                      # Linux: homelab.sh (all-in-one menu/CLI) + bootstrap.sh (remote curl)
+├── macos/                      # macOS: homelab.command (Finder double-click) + homelab.sh
+├── windows/                    # Windows: homelab.bat (Explorer double-click) + homelab.ps1
 ├── docker-compose.yml          # 24 bespoke app profiles (32 services), socket proxy & hardening
 ├── docker-compose.ha-host.yml  # Linux override: Home Assistant host networking for LAN discovery
-├── setup.py                    # Guided bespoke terminal wizard, NPM/Dozzle wiring & backups
+├── setup.py                    # Guided bespoke terminal wizard, NPM/Dozzle wiring, updater & backups
 ├── setup_web.py                # Local-only browser Web Setup Wizard (zero external dependencies)
-├── start.sh / start.ps1        # Convenience launchers (auto-delegate to installer if prereqs missing)
 ├── user-guide.html             # Offline interactive household guide & printable cheat sheet
 ├── technical-guide.html        # Full architecture, security model, port matrix & per-app specs
 ├── .env.example                # Environment template (copied to gitignored .env during setup)

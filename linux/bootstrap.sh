@@ -2,18 +2,18 @@
 # =============================================================================
 # Homelab Smart Home Box — One-Command Fresh Linux Bootstrap (Ubuntu / Debian)
 # =============================================================================
-# Prepares a brand-new Linux mini-PC / Intel NUC over SSH in one command:
-#   1. Installs git, curl, python3, and Docker Engine + Compose v2 plugin
+# Prepares a brand-new headless Linux server / mini-PC / Intel NUC in one command:
+#   1. Installs git, curl, python3, and headless Docker Engine + Compose v2
 #   2. Adds your user to the `docker` group
 #   3. Frees Port 53 from Ubuntu's systemd-resolved stub (keeping host DNS working)
 #   4. Enables kernel IP forwarding for Tailscale subnet routing
 #   5. Clones https://github.com/jackcreager/homelab.git into ~/homelab
 #
-# Usage (from SSH on a fresh Ubuntu/Debian NUC):
-#   curl -fsSL https://raw.githubusercontent.com/jackcreager/homelab/main/bootstrap.sh | bash
+# Usage (from SSH on a fresh Ubuntu/Debian host):
+#   curl -fsSL https://raw.githubusercontent.com/jackcreager/homelab/main/linux/bootstrap.sh | bash
 #
 # Auto-start the browser Web Setup Wizard right after bootstrap (pair with ssh -L 8765:127.0.0.1:8765):
-#   curl -fsSL https://raw.githubusercontent.com/jackcreager/homelab/main/bootstrap.sh | bash -s -- --web
+#   curl -fsSL https://raw.githubusercontent.com/jackcreager/homelab/main/linux/bootstrap.sh | bash -s -- --web
 # =============================================================================
 
 set -euo pipefail
@@ -26,7 +26,7 @@ for arg in "$@"; do
   case "$arg" in
     --web) LAUNCH_WEB=1 ;;
     -h|--help)
-      echo "Usage: bootstrap.sh [--web]"
+      echo "Usage: linux/bootstrap.sh [--web]"
       echo "  --web   Automatically launch 'python3 setup.py --web --no-browser' after bootstrap."
       exit 0
       ;;
@@ -38,8 +38,7 @@ for arg in "$@"; do
 done
 
 if [[ "$(uname -s)" != "Linux" ]]; then
-  echo "This bootstrap script is for fresh Linux boxes (Ubuntu/Debian)."
-  echo "On macOS or Windows, install Docker Desktop and run: python3 setup.py --web"
+  echo "This script is for Linux hosts. Use macos/install.command on macOS or windows/install.bat on Windows."
   exit 1
 fi
 
@@ -54,7 +53,7 @@ if [[ "$(id -u)" -ne 0 ]]; then
 fi
 
 echo "============================================================================="
-echo "  Homelab Smart Home Box — Fresh Linux Bootstrap"
+echo "  Homelab Smart Home Box — Fresh Linux Bootstrap (Headless Docker Engine)"
 echo "============================================================================="
 
 # 1. Base packages (Ubuntu / Debian)
@@ -66,10 +65,10 @@ else
   echo "==> [1/5] Non-apt distro detected; ensure git, curl, and python3 are installed."
 fi
 
-# 2. Docker Engine + Compose v2 plugin
+# 2. Headless Docker Engine + Compose v2 plugin (NO Docker Desktop)
 ADDED_DOCKER_GROUP=0
 if ! command -v docker >/dev/null 2>&1; then
-  echo "==> [2/5] Installing official Docker Engine + Compose plugin..."
+  echo "==> [2/5] Installing official headless Docker Engine + Compose v2 plugin..."
   curl -fsSL https://get.docker.com | ${SUDO} sh
 else
   echo "==> [2/5] Docker is already installed ($(docker --version))."
@@ -97,7 +96,6 @@ if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet systemd-r
     echo "    Disabling systemd-resolved stub listener via ${DROPIN_FILE}..."
     ${SUDO} mkdir -p "${DROPIN_DIR}"
     printf "[Resolve]\nDNSStubListener=no\n" | ${SUDO} tee "${DROPIN_FILE}" >/dev/null
-    # Point /etc/resolv.conf to upstream resolvers so host DNS keeps working after stub stops
     if [[ -f /run/systemd/resolve/resolv.conf ]]; then
       ${SUDO} ln -sf /run/systemd/resolve/resolv.conf /etc/resolv.conf
     fi
@@ -123,6 +121,9 @@ echo "==> [5/5] Setting up homelab repository..."
 if [[ -f "./docker-compose.yml" && -f "./setup.py" ]]; then
   STACK_DIR="$(pwd)"
   echo "    Using existing repository in ${STACK_DIR}"
+elif [[ -f "../docker-compose.yml" && -f "../setup.py" ]]; then
+  STACK_DIR="$(cd .. && pwd)"
+  echo "    Using existing repository in ${STACK_DIR}"
 elif [[ -d "${INSTALL_DIR}/.git" ]]; then
   STACK_DIR="${INSTALL_DIR}"
   echo "    Repository already exists at ${STACK_DIR} (updating)..."
@@ -144,7 +145,7 @@ if [[ "${ADDED_DOCKER_GROUP}" -eq 1 ]]; then
 fi
 echo ""
 echo "  Next Step — Run the Setup Wizard:"
-echo "    Web UI (recommended via SSH tunnel 'ssh -L 8765:127.0.0.1:8765 user@nuc'):"
+echo "    Web UI (recommended via SSH tunnel 'ssh -L 8765:127.0.0.1:8765 user@host'):"
 echo "      cd ${STACK_DIR} && python3 setup.py --web --no-browser"
 echo "      Then open http://127.0.0.1:8765 on your laptop!"
 echo ""

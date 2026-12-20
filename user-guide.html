@@ -1013,6 +1013,18 @@
         </div>
 
         <div class="panel">
+          <h3>Keeping Your Home Box Up to Date (1 Click)</h3>
+          <ol>
+            <li><strong>On Windows:</strong> open <code>windows/</code>, double-click <code>homelab.bat</code>, and pick <strong>3 (Update All Apps)</strong>.</li>
+            <li><strong>On Mac:</strong> open <code>macos/</code>, double-click <code>homelab.command</code>, and pick <strong>3 (Update All Apps)</strong>.</li>
+            <li><strong>On Linux / SSH:</strong> run <code>./linux/homelab.sh update</code> (or click <strong>Update Apps</strong> inside the Browser UI).</li>
+          </ol>
+          <p style="margin-top:0.5rem;font-size:0.84rem;">
+            It automatically saves a <strong>safety backup</strong> first, downloads the newest app versions, restarts only what changed, and cleans up old files!
+          </p>
+        </div>
+
+        <div class="panel">
           <h3>Something Not Loading? 3 Quick Checks</h3>
           <ol>
             <li><strong>Are you away from home?</strong> Open the <strong>Tailscale</strong> app and make sure the switch is <strong>ON</strong> and says <em>Connected</em>.</li>
@@ -1724,7 +1736,7 @@
           </p>
           <div class="how-box">
             <strong>How It Works in This Stack</strong>
-            Pre-configured with <code>DIUN_PROVIDERS_DOCKER_WATCHBYDEFAULT=true</code> via read-only <code>docker-socket-proxy</code> to watch all your selected containers daily at 8:00 AM. Add a Discord or Ntfy webhook in <code>.env</code> for push alerts.
+            Pre-configured with <code>DIUN_PROVIDERS_DOCKER_WATCHBYDEFAULT=true</code> via read-only <code>docker-socket-proxy</code> to watch all your selected containers daily at 8:00 AM. Configure Discord or ntfy push alerts directly in <code>setup.py</code> / <code>setup_web.py</code> (auto-saved to <code>data/diun/diun.env</code>).
           </div>
           <div class="meta-row">
             <span class="meta-chip">Background Daemon</span>
@@ -2244,62 +2256,57 @@
 ssh -L 8765:127.0.0.1:8765 user@&lt;SERVER-IP&gt;
 
 # 2. On the server, run the 1-command bootstrap + Web Setup Wizard:
-curl -fsSL https://raw.githubusercontent.com/jackcreager/homelab/main/bootstrap.sh | bash -s -- --web
+curl -fsSL https://raw.githubusercontent.com/jackcreager/homelab/main/linux/bootstrap.sh | bash -s -- --web
 
 # 3. Open http://127.0.0.1:8765 in your laptop's browser!</pre>
             <button class="copy-btn" type="button">Copy</button>
           </div>
-          <p>Already cloned the repo on Linux? Run <code>bash install.sh --headless</code> (or <code>bash install.sh --cli</code> for terminal-only setup).</p>
+          <p>Already cloned the repo on Linux? Run <code>bash linux/homelab.sh</code> (auto-installs prereqs &amp; opens the menu/setup — or pass <code>setup</code>, <code>cli</code>, <code>start</code>, <code>update</code>, <code>apps</code>, <code>backup</code>).</p>
         </div>
 
         <div class="tab-pane" id="os-mac-linux">
-          <p><strong>No Python or Docker installed yet?</strong> Double-click <code>install.command</code> in macOS Finder, or run <code>install.sh</code> — lets you pick <strong>Headless Colima + Docker Engine</strong> (no GUI/account) or <strong>Docker Desktop</strong> on macOS, and uses headless Docker Engine on Linux:</p>
+          <p><strong>One script does everything</strong> (installs Python &amp; Docker if missing, runs setup, starts, updates, and backs up — <strong>Docker Desktop is optional</strong>):</p>
           <div class="code-wrap">
             <pre>cd homelab
-bash install.sh              # Checks/installs Python &amp; Docker, opens Browser UI
-# Headless server / Mac Mini (skip Docker Desktop, use Colima/Engine):
-bash install.sh --headless
-# Terminal wizard instead of browser UI:
-bash install.sh --cli</pre>
+# macOS (or double-click macos/homelab.command in Finder):
+bash macos/homelab.sh              # Smart first-run setup / returning menu
+bash macos/homelab.sh --headless   # Headless Mac Mini (Colima, no GUI)
+bash macos/homelab.sh update       # One-step safe backup + update
+
+# Linux (headless Docker Engine + Compose v2):
+bash linux/homelab.sh              # Smart first-run setup / returning menu
+bash linux/homelab.sh update       # One-step safe backup + update</pre>
             <button class="copy-btn" type="button">Copy</button>
           </div>
-          <p>Already have Python 3 &amp; Docker running? Launch directly with <code>python3 setup.py --web</code>, <code>python3 setup.py</code>, or <code>./start.sh</code>.</p>
+          <p>Direct subcommands: <code>setup</code>, <code>cli</code>, <code>start</code>, <code>update</code>, <code>apps</code>, <code>backup</code>, <code>stop</code>, <code>status</code>.</p>
         </div>
 
         <div class="tab-pane" id="os-windows">
-          <p><strong>No Python or Docker installed yet?</strong> Double-click <code>install.bat</code> in Explorer (or run <code>.\install.ps1</code> in PowerShell) — installs Python 3.12 via <code>winget</code> and lets you pick <strong>Docker Desktop</strong> OR <strong>Headless Docker Engine in WSL2 Ubuntu</strong>:</p>
+          <p><strong>One script does everything</strong> — open <code>windows/</code> and double-click <code>homelab.bat</code> in Explorer (or run <code>.\windows\homelab.ps1</code> in PowerShell). Installs Python &amp; lets you pick <strong>Docker Desktop</strong> OR <strong>Headless WSL2 Ubuntu Engine</strong>:</p>
           <div class="code-wrap">
             <pre>cd homelab
-.\install.ps1                # Checks/installs Python &amp; Docker, opens Browser UI
-# Headless WSL2 Docker Engine (no Docker Desktop):
-.\install.ps1 --headless
-# Terminal wizard instead of browser UI:
-.\install.ps1 --cli</pre>
+.\windows\homelab.ps1              # Smart first-run setup / returning menu
+.\windows\homelab.ps1 --headless   # Headless WSL2 Docker Engine (no Docker Desktop)
+.\windows\homelab.ps1 update       # One-step safe backup + update
+.\windows\homelab.ps1 cli          # Terminal wizard instead of browser UI</pre>
             <button class="copy-btn" type="button">Copy</button>
           </div>
-          <p>Already have Python 3 &amp; Docker running? Run <code>python setup.py --web</code>, <code>python setup.py</code>, or <code>.\start.ps1</code>.</p>
+          <p>Direct subcommands: <code>setup</code>, <code>cli</code>, <code>start</code>, <code>update</code>, <code>apps</code>, <code>backup</code>, <code>stop</code>, <code>status</code>.</p>
         </div>
 
         <div class="tab-pane" id="os-flags">
-          <p>Handy commands anytime you want to add/remove apps, switch login modes, or back up:</p>
+          <p>One unified launcher per OS (same commands everywhere):</p>
           <div class="code-wrap">
-            <pre># Universal prerequisite installer (Windows: .\install.ps1)
-bash install.sh [--web | --cli | --headless | --desktop | --apps]
+            <pre># All-in-one OS launchers (run with no args for interactive menu)
+./linux/homelab.sh   [setup | cli | start | update | apps | backup | stop | status]
+./macos/homelab.sh   [setup | cli | start | update | apps | backup | stop | status]
+.\windows\homelab.ps1 [setup | cli | start | update | apps | backup | stop | status]
 
-# Launch browser-based bespoke Web Setup Wizard (127.0.0.1:8765)
-python3 setup.py --web
-
-# Pick / toggle any of the 24 apps anytime &amp; apply immediately
-python3 setup.py --apps
-
-# Re-wire Nginx Proxy Manager hosts &amp; print live URLs / keys
-python3 setup.py --connect-only
-
-# Create a chmod-600 timestamped backup archive in ./backups/
-python3 setup.py --backup
-
-# Update your selected container images
-docker compose pull &amp;&amp; docker compose up -d --remove-orphans</pre>
+# Or call setup.py directly if Python 3 &amp; Docker are already installed:
+python3 setup.py --web       # Browser Setup &amp; Control UI (127.0.0.1:8765)
+python3 setup.py --apps      # Add / remove any of the 24 bespoke apps
+python3 setup.py --update    # Safe backup -> git pull -> pull -> restart -> prune
+python3 setup.py --backup    # Create chmod-600 snapshot in ./backups/</pre>
             <button class="copy-btn" type="button">Copy</button>
           </div>
         </div>
@@ -2347,7 +2354,7 @@ docker compose pull &amp;&amp; docker compose up -d --remove-orphans</pre>
           <p>Both <code>hbbs</code> and <code>hbbr</code> enforce <code>-k _</code> (strict encrypted-only mode), so unauthorized devices cannot connect even on the same network.</p>
           <ol>
             <li>
-              <strong>Get Your Public Key</strong>: Copy the key printed by <code>setup.py</code> / <code>start.sh</code>, or read it directly:
+              <strong>Get Your Public Key</strong>: Copy the key printed by <code>setup.py</code> (or <code>homelab status</code>), or read it directly:
               <div class="code-wrap">
                 <pre>cat data/rustdesk/id_ed25519.pub</pre>
                 <button class="copy-btn" type="button">Copy</button>

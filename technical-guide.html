@@ -876,32 +876,33 @@ sudo ufw enable</code></pre>
       </div>
       <div class="grid-2">
         <article class="card">
-          <h3>Zero-Prerequisite Universal Installers (Docker Desktop Optional)</h3>
-          <p>Works on fresh Windows, macOS, and Linux machines — headless servers never need Docker Desktop:</p>
-          <pre><code># Linux (headless Docker Engine + Compose v2 via bootstrap.sh):
-bash install.sh --headless
+          <h3>All-in-One OS Launchers (Docker Desktop Optional)</h3>
+          <p>One unified script per OS handles prerequisites, setup, start/stop, backup, and updates — headless servers never need Docker Desktop:</p>
+          <pre><code># Linux (headless Docker Engine + Compose v2):
+bash linux/homelab.sh [setup | cli | start | update | apps | backup | stop | status]
 
-# macOS (Desktop or headless Mac Mini — pick Colima headless OR Docker Desktop):
-bash install.sh [--headless | --desktop | --cli]   # or double-click install.command
+# macOS (double-click macos/homelab.command, or Terminal — Colima headless OR Docker Desktop):
+bash macos/homelab.sh [setup | cli | start | update | apps | backup | stop | status] [--headless | --desktop]
 
-# Windows 10/11 (pick Docker Desktop OR headless WSL2 Ubuntu Docker Engine):
-.\install.ps1 [--headless | --desktop | --cli]     # or double-click install.bat
+# Windows 10/11 (double-click windows\homelab.bat, or PowerShell — Desktop OR WSL2 Ubuntu):
+.\windows\homelab.ps1 [setup | cli | start | update | apps | backup | stop | status] [--headless | --desktop]
 
-# Fresh Ubuntu/Debian server over SSH (without cloning first):
+# Fresh Ubuntu/Debian server over SSH (pre-clone 1-liner):
 ssh -L 8765:127.0.0.1:8765 user@&lt;SERVER-IP&gt;
-curl -fsSL https://raw.githubusercontent.com/jackcreager/homelab/main/bootstrap.sh | bash -s -- --web</code></pre>
+curl -fsSL https://raw.githubusercontent.com/jackcreager/homelab/main/linux/bootstrap.sh | bash -s -- --web</code></pre>
         </article>
 
         <article class="card">
-          <h3>Day-2 Stack Management</h3>
-          <pre><code>python3 setup.py --web           # Local browser wizard (127.0.0.1:8765)
-python3 setup.py --apps          # Toggle optional profiles &amp; re-wire NPM
+          <h3>Day-2 Stack Management &amp; One-Click Updates</h3>
+          <pre><code>./linux/homelab.sh update        # Safe 1-step update (or macos/homelab.command / windows\homelab.bat -&gt; 3)
+python3 setup.py --update        # Backup -&gt; git pull -&gt; compose pull -&gt; up -d -&gt; prune old images
+python3 setup.py --web           # Local browser wizard (127.0.0.1:8765) — also has Update Apps button
+python3 setup.py --apps          # Pick/toggle any of the 24 apps &amp; re-wire NPM
 python3 setup.py --connect-only  # Re-wire NPM proxies &amp; print live keys
 python3 setup.py --backup        # Create chmod-600 snapshot in ./backups/
 
 docker compose ps                # Honors COMPOSE_FILE &amp; COMPOSE_PROFILES from .env
-docker compose config            # Inspect merged Compose + ha-host override
-docker compose pull &amp;&amp; docker compose up -d --remove-orphans</code></pre>
+docker compose config            # Inspect merged Compose + ha-host override</code></pre>
         </article>
 
         <article class="card">
@@ -1033,7 +1034,7 @@ python3 setup.py --connect-only</code></pre>
         volumes: ["./data/pihole/etc-pihole -> /etc/pihole"],
         env: "FTLCONF_webserver_api_password=PIHOLE_PASSWORD, FTLCONF_dns_listeningMode=ALL, FTLCONF_dns_upstreams, FTLCONF_dns_dnssec, FTLCONF_dns_hosts (22 local hostnames)",
         security: "cap_add: NET_ADMIN | Password-protected admin UI | DNSSEC enabled | NEVER expose port 53 to WAN",
-        notes: "Moved web UI to :8053 so NPM owns :80/:443. On Ubuntu/Debian, bootstrap.sh disables systemd-resolved stub listener via /etc/systemd/resolved.conf.d/99-homelab-pihole.conf.",
+        notes: "Moved web UI to :8053 so NPM owns :80/:443. On Ubuntu/Debian, linux/bootstrap.sh disables systemd-resolved stub listener via /etc/systemd/resolved.conf.d/99-homelab-pihole.conf.",
         sourceName: "Pi-hole",
         site: "https://pi-hole.net/",
         repo: "https://github.com/pi-hole/pi-hole",
@@ -1282,10 +1283,10 @@ python3 setup.py --connect-only</code></pre>
         network: "smarthome bridge",
         ports: "None (background daemon)",
         proxy: "None (pushes to Discord / ntfy when configured)",
-        volumes: ["./data/diun -> /data"],
-        env: "DIUN_PROVIDERS_DOCKER=true, DIUN_PROVIDERS_DOCKER_ENDPOINT=tcp://docker-socket-proxy:2375, DIUN_WATCH_SCHEDULE=0 8 * * *",
+        volumes: ["./data/diun -> /data (includes chmod-600 data/diun/diun.env managed by setup.py)"],
+        env: "DIUN_PROVIDERS_DOCKER=true, DIUN_PROVIDERS_DOCKER_ENDPOINT=tcp://docker-socket-proxy:2375, DIUN_WATCH_SCHEDULE=0 8 * * *; Discord/ntfy loaded via env_file",
         security: "security_opt: no-new-privileges:true | Notify-only (never restarts containers unattended) | Zero direct docker.sock access",
-        notes: "Checks upstream registries daily for new digests. Configure DIUN_DISCORD_WEBHOOK or DIUN_NTFY_TOPIC in .env and uncomment provider env vars in docker-compose.yml.",
+        notes: "Checks upstream registries daily for new digests. Configure schedule, Discord webhook, or ntfy topic directly in setup.py or setup_web.py (auto-written to data/diun/diun.env so empty providers never error).",
         sourceName: "Diun",
         site: "https://crazymax.dev/diun/",
         repo: "https://github.com/crazy-max/diun",
