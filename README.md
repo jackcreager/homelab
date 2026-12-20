@@ -141,7 +141,7 @@ Start from a brand-new Linux server without even cloning the repo first:
    ```
    > [!NOTE]
    > Prefer inspecting before executing? Download [`linux/bootstrap.sh`](./linux/bootstrap.sh) first, review it, and run `bash bootstrap.sh --web`. For pure terminal setup over SSH without port forwarding, omit `--web` and run `cd ~/homelab && python3 setup.py`.
-3. **Open [`http://127.0.0.1:8765`](http://127.0.0.1:8765) on your laptop** — pick the exact apps you want, choose **Simple (Internal-Only)** or **Hardened** logins, review auto-detected settings, and click **Save, Launch & Auto-Wire**.
+3. **Open [`http://127.0.0.1:8765`](http://127.0.0.1:8765) on your laptop** — pick the exact apps you want, choose **Simple (Internal-Only)** or **Hardened** logins, pick one **Base Install Folder** (with built-in **Browse…** picker), set one optional **Universal Local Login**, and click **Save, Launch & Auto-Wire** *(live port-conflict warnings, collapsible Advanced settings, and a 1-click downloadable Cheat Sheet are built in)*.
 
 ### Option 3: Already Have Python 3 & Docker Installed?
 
@@ -165,6 +165,7 @@ Once complete, open your dashboard at **`http://<HOST_IP>:3000`** (or `http://ho
    - `TZ` — your IANA timezone (e.g., `America/Chicago`)
    - `HOST_IP` — your box's static LAN IP (e.g., `192.168.1.50`) or `127.0.0.1` for local testing
    - `PIHOLE_PASSWORD`, `NPM_EMAIL`, `NPM_PASSWORD` — strong custom credentials
+   - `DATA_PATH` — install folder where all Docker containers store configs, databases & keys (default `./data` inside the repo folder; can point to any drive/folder)
    - `MEDIA_PATH` — path to your Movies/TV directory
    - `TS_AUTHKEY` & `TS_ROUTES` — optional Tailscale reusable key and LAN CIDR (e.g., `172.30.0.0/24,192.168.1.0/24`)
 2. Start the stack and auto-wire proxy hosts:
@@ -295,11 +296,11 @@ homelab/
 ├── docker-compose.igpu.yml     # Linux override: /dev/dri GPU passthrough for Jellyfin & Frigate
 ├── docker-compose.zigbee-usb.yml # Linux override: USB Zigbee coordinator passthrough
 ├── setup.py                    # Guided bespoke terminal wizard, NPM/Dozzle wiring, updater & backups
-├── setup_web.py                # Local-only browser Web Setup Wizard (zero external dependencies)
+├── setup_web.py                # Local-only browser Web Setup Wizard + folder picker (zero external deps)
 ├── user-guide.html             # Offline interactive household guide & printable cheat sheet
 ├── technical-guide.html        # Full architecture, security model, port matrix & per-app specs
 ├── .env.example                # Environment template (copied to gitignored .env during setup)
-├── data/                       # Pre-seeded configs (Home Assistant, Homepage, Mosquitto, Frigate, Z2M)
+├── data/                       # Starter configs & default Docker data folder (customizable via DATA_PATH)
 └── media/                      # Default local mount point for Movies & TV (customizable via MEDIA_PATH)
 ```
 

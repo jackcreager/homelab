@@ -111,6 +111,369 @@ def resolve_compose_env(values: dict[str, str], enabled_profiles: list[str]) -> 
     values["COMPOSE_FILE"] = ":".join(compose_files)
 
 
+STARTER_DATA_SUBDIRS: dict[str, list[str]] = {
+    "homeassistant": ["homeassistant"],
+    "homepage": ["homepage"],
+    "zigbee": ["mosquitto", "zigbee2mqtt"],
+    "frigate": ["mosquitto", "frigate"],
+}
+
+
+def normalize_env_path(raw: str, default: str) -> str:
+    """Normalize a user-entered folder path for cross-platform .env & Docker Compose use."""
+    cleaned = sanitize_env_value(raw).strip()
+    if not cleaned:
+        return default
+    if cleaned.startswith("~"):
+        cleaned = str(Path(cleaned).expanduser())
+    cleaned = cleaned.replace("\\", "/")
+    if len(cleaned) > 1 and cleaned.endswith("/") and not re.fullmatch(r"[A-Za-z]:/", cleaned):
+        cleaned = cleaned.rstrip("/")
+    return cleaned
+
+
+def get_data_dir(values: dict[str, str] | None = None) -> Path:
+    """Resolve the active Docker data directory (DATA_PATH, default ./data relative to STACK_DIR)."""
+    raw = (values or {}).get("DATA_PATH", "./data")
+    norm = normalize_env_path(raw, "./data")
+    p = Path(norm)
+    if not p.is_absolute():
+        p = STACK_DIR / p
+    return p
+
+
+def seed_starter_configs(data_dir: Path, enabled_profiles: list[str]) -> list[str]:
+    """Copy repo starter configs into a custom DATA_PATH for selected apps without overwriting."""
+    notes: list[str] = []
+    source_root = (STACK_DIR / "data").resolve()
+    try:
+        target_root = data_dir.resolve()
+    except OSError:
+        target_root = data_dir
+    if target_root == source_root or not source_root.is_dir():
+        return notes
+
+    subdirs: set[str] = set()
+    for prof in enabled_profiles:
+        for sub in STARTER_DATA_SUBDIRS.get(prof, []):
+            subdirs.add(sub)
+
+    copied = 0
+    for sub in sorted(subdirs):
+        src_sub = source_root / sub
+        if not src_sub.is_dir():
+            continue
+        for src_file in src_sub.rglob("*"):
+            if not src_file.is_file():
+                continue
+            rel = src_file.relative_to(source_root)
+            dst_file = data_dir / rel
+            if not dst_file.exists():
+                dst_file.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src_file, dst_file)
+                copied += 1
+    if copied:
+        notes.append(f"Seeded {copied} starter config file(s) into {data_dir} (existing files preserved)")
+    return notes
+
+
+APP_HOST_PORTS: dict[str, list[int]] = {
+    "homeassistant": [8123],
+    "zigbee": [8081, 1883],
+    "frigate": [5000, 8971, 8554, 8555],
+    "scrypted": [10443, 11080],
+    "jellyfin": [8096],
+    "iptv": [8080],
+    "immich": [2283],
+    "audiobookshelf": [13378],
+    "jellyseerr": [5055],
+    "filebrowser": [8085],
+    "stirling-pdf": [8086],
+    "vaultwarden": [8222],
+    "mealie": [9925],
+    "paperless": [8010],
+    "pihole": [53, 8053],
+    "npm": [80, 443, 81],
+    "rustdesk": [21115, 21116, 21117],
+    "homepage": [3000],
+    "portainer": [9443],
+    "uptime-kuma": [3001],
+    "beszel": [8090],
+    "dozzle": [8888],
+}
+
+APP_PRIMARY_CONTAINERS: dict[str, str] = {
+    "homeassistant": "homeassistant",
+    "zigbee": "zigbee2mqtt",
+    "frigate": "frigate",
+    "scrypted": "scrypted",
+    "jellyfin": "jellyfin",
+    "iptv": "rebel-iptv",
+    "immich": "immich-server",
+    "audiobookshelf": "audiobookshelf",
+    "jellyseerr": "jellyseerr",
+    "filebrowser": "filebrowser",
+    "stirling-pdf": "stirling-pdf",
+    "vaultwarden": "vaultwarden",
+    "mealie": "mealie",
+    "paperless": "paperless",
+    "pihole": "pihole",
+    "npm": "nginx-proxy-manager",
+    "tailscale": "tailscale",
+    "rustdesk": "rustdesk-hbbs",
+    "homepage": "homepage",
+    "portainer": "portainer",
+    "uptime-kuma": "uptime-kuma",
+    "beszel": "beszel",
+    "dozzle": "dozzle",
+    "diun": "diun",
+}
+
+SHARED_LOGIN_PROFILES: set[str] = {"pihole", "npm", "paperless", "dozzle"}
+
+
+def apply_install_dir_paths(values: dict[str, str], install_dir: str, unified: bool = True) -> None:
+    """Derive DATA_PATH, MEDIA_PATH & IMMICH_UPLOAD_PATH from a single Base Install Folder."""
+    norm_base = normalize_env_path(install_dir, ".")
+    if norm_base in ("", "./"):
+        norm_base = "."
+    values["INSTALL_DIR"] = norm_base
+    if unified:
+        if norm_base == ".":
+            values["DATA_PATH"] = "./data"
+            values["MEDIA_PATH"] = "./media"
+            values["IMMICH_UPLOAD_PATH"] = "./data/immich/library"
+        else:
+            values["DATA_PATH"] = f"{norm_base}/data"
+            values["MEDIA_PATH"] = f"{norm_base}/media"
+            values["IMMICH_UPLOAD_PATH"] = f"{norm_base}/photos"
+
+
+def apply_shared_login_env(values: dict[str, str], enabled_profiles: list[str]) -> list[str]:
+    """When USE_SHARED_LOGIN=true, propagate one Universal Local Login to supported selected apps."""
+    notes: list[str] = []
+    use_shared = str(values.get("USE_SHARED_LOGIN", "true")).strip().lower() in ("true", "1", "yes")
+    values["USE_SHARED_LOGIN"] = "true" if use_shared else "false"
+    admin_email = sanitize_env_value(values.get("ADMIN_EMAIL", "")) or values.get("NPM_EMAIL") or "admin@home.lan"
+    admin_user = sanitize_env_value(values.get("ADMIN_USER", "")) or values.get("PAPERLESS_ADMIN_USER") or "admin"
+    admin_pw = sanitize_env_value(values.get("ADMIN_PASSWORD", ""))
+    values["ADMIN_EMAIL"] = admin_email
+    values["ADMIN_USER"] = admin_user
+    values["ADMIN_PASSWORD"] = admin_pw
+
+    if not use_shared:
+        return notes
+
+    selected = set(enabled_profiles)
+    applied: list[str] = []
+    if "npm" in selected:
+        values["NPM_EMAIL"] = admin_email
+        if admin_pw:
+            values["NPM_PASSWORD"] = admin_pw
+        applied.append("NPM")
+    if "pihole" in selected and admin_pw:
+        values["PIHOLE_PASSWORD"] = admin_pw
+        applied.append("Pi-hole")
+    if "paperless" in selected:
+        values["PAPERLESS_ADMIN_USER"] = admin_user
+        if admin_pw:
+            values["PAPERLESS_ADMIN_PASSWORD"] = admin_pw
+        applied.append("Paperless")
+    if "dozzle" in selected and admin_pw:
+        values["DOZZLE_PASSWORD"] = admin_pw
+        applied.append("Dozzle")
+
+    if applied and admin_pw:
+        notes.append(f"Applied Universal Local Login to: {', '.join(applied)}")
+    return notes
+
+
+def get_running_containers() -> set[str]:
+    """Return currently running Docker container names (empty set if Docker isn't running)."""
+    docker_bin = shutil.which("docker")
+    if not docker_bin:
+        return set()
+    try:
+        res = subprocess.run(
+            [docker_bin, "ps", "--format", "{{.Names}}"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=3,
+            check=False,
+        )
+        if res.returncode == 0 and res.stdout:
+            return {ln.strip() for ln in res.stdout.splitlines() if ln.strip()}
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return set()
+
+
+def probe_tcp_port(port: int) -> bool:
+    """Return True if a local process is actively listening on TCP `port` (works without root)."""
+    for host, family in (("127.0.0.1", socket.AF_INET), ("::1", socket.AF_INET6)):
+        sock = None
+        try:
+            sock = socket.socket(family, socket.SOCK_STREAM)
+            sock.settimeout(0.12)
+            if sock.connect_ex((host, port)) == 0:
+                return True
+        except OSError:
+            continue
+        finally:
+            if sock is not None:
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+    return False
+
+
+def _port_conflict_hint(port: int) -> str:
+    os_name = platform.system()
+    if port == 53:
+        return "Disable systemd-resolved DNSStubListener=no on Linux or stop another DNS server." if os_name == "Linux" else "Another local DNS service is using port 53."
+    if port in (80, 443):
+        return "Another web server or reverse proxy (Nginx/Apache/Caddy/IIS) is already listening."
+    if port == 5000 and os_name == "Darwin":
+        return "macOS AirPlay Receiver uses port 5000 (System Settings -> General -> AirDrop & Handoff)."
+    if port == 3000:
+        return "A local dev server (Node/Grafana) is already using port 3000."
+    return f"Another local process is already listening on TCP port {port}."
+
+
+def check_port_conflicts(enabled_profiles: list[str] | None = None, running_containers: set[str] | None = None) -> list[dict]:
+    """Detect host TCP port conflicts for non-running selected apps (skips already-running stack containers)."""
+    running = get_running_containers() if running_containers is None else running_containers
+    profiles = list(APP_HOST_PORTS.keys()) if enabled_profiles is None else [p for p in enabled_profiles if p in APP_HOST_PORTS]
+
+    # Probe each unique needed port once
+    ports_to_check: set[int] = set()
+    active_profiles: list[str] = []
+    for prof in profiles:
+        cname = APP_PRIMARY_CONTAINERS.get(prof, prof)
+        if cname in running:
+            continue
+        active_profiles.append(prof)
+        ports_to_check.update(APP_HOST_PORTS[prof])
+
+    busy_ports = {p for p in ports_to_check if probe_tcp_port(p)}
+    conflicts: list[dict] = []
+    for prof in active_profiles:
+        app_name = APP_BY_PROFILE[prof]["name"] if prof in APP_BY_PROFILE else prof
+        for port in APP_HOST_PORTS[prof]:
+            if port in busy_ports:
+                conflicts.append(
+                    {
+                        "profile": prof,
+                        "name": app_name,
+                        "port": port,
+                        "hint": _port_conflict_hint(port),
+                    }
+                )
+    return conflicts
+
+
+def build_stack_summary_text(env: dict[str, str], include_passwords: bool = False) -> str:
+    """Build a clean, printable/copyable personal cheat sheet of URLs, paths, and login notes."""
+    host_ip = env.get("HOST_IP") or "127.0.0.1"
+    domain = env.get("LOCAL_DOMAIN") or "home.lan"
+    auth_mode = (env.get("AUTH_MODE") or "simple").strip().lower()
+    is_hardened = auth_mode == "hardened"
+    use_shared = str(env.get("USE_SHARED_LOGIN", "true")).strip().lower() in ("true", "1", "yes")
+    enabled_profiles = parse_profiles(env.get("COMPOSE_PROFILES", ""))
+    enabled_set = set(enabled_profiles)
+    has_npm = "npm" in enabled_set
+
+    lines = [
+        "====================================================================",
+        "  SMART HOME BOX — MY PERSONAL STACK CHEAT SHEET",
+        f"  Generated: {datetime.datetime.now().strftime('%Y-%m-%d %H:%M')}",
+        "====================================================================",
+        "",
+        f"Host IP        : {host_ip}",
+        f"Local Domain   : *.{domain}",
+        f"Access Mode    : {'Hardened (Logins Everywhere)' if is_hardened else 'Simple / Internal-Only (Minimal Logins)'}",
+        f"Repo Folder    : {STACK_DIR}",
+        f"Docker Data    : {get_data_dir(env)} ({env.get('DATA_PATH', './data')})",
+    ]
+    if MEDIA_CONSUMERS & enabled_set:
+        lines.append(f"Media Folder   : {env.get('MEDIA_PATH', './media')}")
+    if "immich" in enabled_set:
+        lines.append(f"Immich Photos  : {env.get('IMMICH_UPLOAD_PATH', './data/immich/library')}")
+
+    if use_shared and (SHARED_LOGIN_PROFILES & enabled_set):
+        pw_val = env.get("ADMIN_PASSWORD", "") if include_passwords else mask_secret(env.get("ADMIN_PASSWORD", ""))
+        lines.extend(
+            [
+                "",
+                "Universal Local Admin Login (Pi-hole, NPM, Paperless, Dozzle):",
+                f"  Email        : {env.get('ADMIN_EMAIL') or env.get('NPM_EMAIL') or 'admin@home.lan'}",
+                f"  Username     : {env.get('ADMIN_USER') or env.get('PAPERLESS_ADMIN_USER') or 'admin'}",
+                f"  Password     : {pw_val or '(not set)'}",
+            ]
+        )
+
+    lines.extend(["", f"Enabled Apps ({len(enabled_profiles)}):", "-" * 68])
+    for app in APP_CATALOG:
+        prof = app["profile"]
+        if prof not in enabled_set:
+            continue
+        direct_tpl = app.get("direct_url_hardened") if (is_hardened and app.get("direct_url_hardened")) else app.get("direct_url", "")
+        direct = direct_tpl.format(host_ip=host_ip) if direct_tpl else "(background / client app)"
+        proxy_spec = app.get("proxy_hardened") if (is_hardened and app.get("proxy_hardened")) else app.get("proxy")
+        proxy_str = f"  |  Proxy: http://{proxy_spec[0]}.{domain}" if (has_npm and proxy_spec) else ""
+
+        if prof in SHARED_LOGIN_PROFILES and use_shared and (is_hardened or prof in ("pihole", "npm")):
+            login_note = "Uses Universal Local Login"
+        elif not is_hardened and prof in ("filebrowser", "stirling-pdf", "dozzle", "zigbee", "frigate", "paperless"):
+            login_note = app.get("auth_simple", "No login (Simple mode)")
+        else:
+            login_note = app.get("auth_simple", "Account created on first visit")
+
+        lines.append(f"• {app['name']}")
+        lines.append(f"  URL   : {direct}{proxy_str}")
+        lines.append(f"  Login : {login_note}")
+
+    if "tailscale" in enabled_set:
+        ts_ip, ts_url = get_tailscale_status()
+        lines.extend(
+            [
+                "",
+                "Tailscale Remote Access:",
+                f"  Tailscale IP : {ts_ip or '(pending login)'}",
+                f"  Routes       : {env.get('TS_ROUTES', DOCKER_SUBNET)}",
+            ]
+        )
+        if ts_url:
+            lines.append(f"  Sign-in URL  : {ts_url}")
+
+    if "rustdesk" in enabled_set:
+        rd_key = read_rustdesk_pubkey(wait_seconds=1, values=env)
+        lines.extend(
+            [
+                "",
+                "RustDesk Remote Desktop:",
+                f"  ID / Relay   : {env.get('RUSTDESK_RELAY_HOST') or host_ip}",
+                f"  Public Key   : {rd_key or '(pending — check data/rustdesk/id_ed25519.pub)'}",
+            ]
+        )
+
+    lines.extend(
+        [
+            "",
+            "Safe 1-Click Update Command:",
+            "  Linux   : ./linux/homelab.sh update",
+            "  macOS   : ./macos/homelab.sh update",
+            "  Windows : .\\windows\\homelab.ps1 update",
+            "  Any OS  : python3 setup.py --update",
+            "",
+            "Keep this cheat sheet private (store in Apple Notes / 1Password / Bitwarden).",
+        ]
+    )
+    return "\n".join(lines) + "\n"
+
+
 def ensure_app_directories(values: dict[str, str], enabled_profiles: list[str], create_media: bool = True) -> list[str]:
     """Pre-create user-owned host directories for selected apps so Docker doesn't create them as root."""
     selected = set(enabled_profiles)
@@ -121,8 +484,15 @@ def ensure_app_directories(values: dict[str, str], enabled_profiles: list[str], 
             p.mkdir(parents=True, exist_ok=True)
             notes.append(f"Created {label}: {p}")
 
+    values["DATA_PATH"] = normalize_env_path(values.get("DATA_PATH", "./data"), "./data")
+    data_dir = get_data_dir(values)
+    if selected:
+        _mk(data_dir, "Docker data folder")
+        notes.extend(seed_starter_configs(data_dir, enabled_profiles))
+
     if create_media and (MEDIA_CONSUMERS & selected):
-        media_dir = Path(values.get("MEDIA_PATH") or "./media")
+        values["MEDIA_PATH"] = normalize_env_path(values.get("MEDIA_PATH", "./media"), "./media")
+        media_dir = Path(values["MEDIA_PATH"])
         if not media_dir.is_absolute():
             media_dir = STACK_DIR / media_dir
         _mk(media_dir, "media directory")
@@ -131,13 +501,15 @@ def ensure_app_directories(values: dict[str, str], enabled_profiles: list[str], 
             _mk(media_dir / "podcasts", "Podcasts folder")
 
     if "immich" in selected:
-        immich_dir = Path(values.get("IMMICH_UPLOAD_PATH") or "./data/immich/library")
+        default_immich = f"{values['DATA_PATH']}/immich/library"
+        values["IMMICH_UPLOAD_PATH"] = normalize_env_path(values.get("IMMICH_UPLOAD_PATH", default_immich), default_immich)
+        immich_dir = Path(values["IMMICH_UPLOAD_PATH"])
         if not immich_dir.is_absolute():
             immich_dir = STACK_DIR / immich_dir
         _mk(immich_dir, "Immich photo library")
 
     if "paperless" in selected:
-        _mk(STACK_DIR / "data" / "paperless" / "consume", "Paperless consume inbox")
+        _mk(data_dir / "paperless" / "consume", "Paperless consume inbox")
 
     return notes
 
@@ -746,6 +1118,12 @@ LOCAL_DOMAIN={g("LOCAL_DOMAIN", "home.lan")}
 # Access & Login Mode ("simple" = internal-only minimal logins; "hardened" = logins everywhere)
 AUTH_MODE={g("AUTH_MODE", "simple")}
 
+# Universal Local Admin Login (optional shortcut shared across Pi-hole, NPM, Paperless & Dozzle)
+USE_SHARED_LOGIN={g("USE_SHARED_LOGIN", "true")}
+ADMIN_EMAIL={g("ADMIN_EMAIL", "admin@home.lan")}
+ADMIN_USER={g("ADMIN_USER", "admin")}
+ADMIN_PASSWORD={g("ADMIN_PASSWORD", "")}
+
 # Selected Apps (EVERY app is bespoke via Docker Compose profiles — run `python3 setup.py --apps`)
 COMPOSE_PROFILES={g("COMPOSE_PROFILES", "")}
 
@@ -767,6 +1145,10 @@ PIHOLE_DNSSEC={g("PIHOLE_DNSSEC", "true")}
 # setup.py automatically rotates NPM's default admin@example.com / changeme login on first boot!
 NPM_EMAIL={g("NPM_EMAIL", "admin@example.com")}
 NPM_PASSWORD={g("NPM_PASSWORD", "changeme")}
+
+# Base Install Folder (optional single root; "." = repo folder) & Docker Data / Media paths.
+INSTALL_DIR={g("INSTALL_DIR", ".")}
+DATA_PATH={g("DATA_PATH", "./data")}
 
 # Host folder containing your Movies/TV library for Jellyfin / FileBrowser / Audiobookshelf.
 MEDIA_PATH={g("MEDIA_PATH", "./media")}
@@ -1088,7 +1470,8 @@ def write_diun_env_file(values: dict[str, str], enabled_profiles: list[str] | No
     if enabled_profiles is not None and "diun" not in enabled_profiles:
         return notes
 
-    diun_dir = STACK_DIR / "data" / "diun"
+    data_dir = get_data_dir(values)
+    diun_dir = data_dir / "diun"
     diun_env = diun_dir / "diun.env"
     lines: list[str] = []
     active_notifiers: list[str] = []
@@ -1136,7 +1519,8 @@ def ensure_dozzle_auth(values: dict[str, str], enabled_profiles: list[str] | Non
         values["DOZZLE_BIND_IP"] = "0.0.0.0"
         return notes
 
-    dozzle_dir = STACK_DIR / "data" / "dozzle"
+    data_dir = get_data_dir(values)
+    dozzle_dir = data_dir / "dozzle"
     users_file = dozzle_dir / "users.yml"
 
     if users_file.is_file() and users_file.stat().st_size > 0:
@@ -1485,10 +1869,11 @@ def wire_nginx_proxy_manager(
     return True
 
 
-def read_rustdesk_pubkey(wait_seconds: int = 8) -> str:
+def read_rustdesk_pubkey(wait_seconds: int = 8, values: dict[str, str] | None = None) -> str:
+    pubkey_file = get_data_dir(values) / "rustdesk" / "id_ed25519.pub"
     for _ in range(wait_seconds):
-        if RUSTDESK_PUBKEY_FILE.is_file() and RUSTDESK_PUBKEY_FILE.stat().st_size > 0:
-            return RUSTDESK_PUBKEY_FILE.read_text(encoding="utf-8", errors="ignore").strip()
+        if pubkey_file.is_file() and pubkey_file.stat().st_size > 0:
+            return pubkey_file.read_text(encoding="utf-8", errors="ignore").strip()
         time.sleep(1)
     return ""
 
@@ -1599,7 +1984,7 @@ def print_connection_summary(env: dict[str, str]) -> None:
 
     if "rustdesk" in enabled_set:
         rd_relay = env.get("RUSTDESK_RELAY_HOST") or host_ip
-        rd_key = read_rustdesk_pubkey(wait_seconds=6)
+        rd_key = read_rustdesk_pubkey(wait_seconds=6, values=env)
         print(bold("\nRustDesk Server (Private Encrypted-Only — LAN & Tailscale):"))
         print(f"  ID / Relay Server   : {rd_relay}  (or rustdesk.{domain} / {RUSTDESK_HBBS_STATIC_IP})")
         if rd_key:
@@ -1751,15 +2136,16 @@ def run_wizard(configure_only: bool = False) -> int:
     auth_mode = "simple" if want_simple else "hardened"
 
     # -------------------------------------------------------------------------
-    # Step 4: Core Network, Timezone & Selected App Paths
+    # Step 4: Essentials (Install Folder, Host IP, Universal Login & Hardware)
     # -------------------------------------------------------------------------
-    section(4, total_steps, "Core Network, Timezone & Paths")
-    detected_tz = existing.get("TZ") or detect_timezone()
-    tz = prompt_text(
-        "Timezone (IANA format)",
-        default=detected_tz,
-        hint="Example: America/Chicago, America/New_York, Europe/London",
-    )
+    section(4, total_steps, "Essentials — Install Folder, Host IP & Local Login")
+
+    conflicts = check_port_conflicts(chosen_profiles)
+    if conflicts:
+        print(yellow("  [warn] Detected busy host port(s) for selected non-running apps:"))
+        for c in conflicts:
+            print(yellow(f"         - Port {c['port']} ({c['name']}): {c['hint']}"))
+        print("")
 
     detected_ip = detect_lan_ip()
     current_ip = existing.get("HOST_IP", "127.0.0.1")
@@ -1777,30 +2163,87 @@ def run_wizard(configure_only: bool = False) -> int:
         validator=validate_ipv4,
     )
 
-    local_domain = existing.get("LOCAL_DOMAIN", "home.lan")
-    if {"pihole", "npm", "rustdesk"} & chosen_set:
-        local_domain = prompt_text(
-            "Local domain suffix (LOCAL_DOMAIN)",
-            default=local_domain,
-            hint="Used by Pi-hole & Nginx Proxy Manager (creates home.<domain>, ha.<domain>, etc.)",
-            validator=validate_domain,
-        )
+    install_dir = existing.get("INSTALL_DIR", ".")
+    install_dir = normalize_env_path(
+        prompt_text(
+            "Base Install Folder for Docker data, media & photos (INSTALL_DIR)",
+            default=install_dir,
+            hint=f"Keep '.' to store inside this repo folder ({STACK_DIR}), or enter any drive/folder (e.g. /srv/homelab, /Volumes/SSD/homelab, D:\\Homelab).",
+        ),
+        ".",
+    )
+    if install_dir == ".":
+        data_path = existing.get("DATA_PATH", "./data") if existing_env_only else "./data"
+        media_path = existing.get("MEDIA_PATH", "./media") if existing_env_only else "./media"
+        immich_upload_path = existing.get("IMMICH_UPLOAD_PATH", "./data/immich/library") if existing_env_only else "./data/immich/library"
+    else:
+        data_path = f"{install_dir}/data"
+        media_path = f"{install_dir}/media"
+        immich_upload_path = f"{install_dir}/photos"
 
-    media_path = existing.get("MEDIA_PATH", "./media")
-    if MEDIA_CONSUMERS & chosen_set:
-        media_path = prompt_text(
-            "Media folder for Jellyfin / FileBrowser / Audiobookshelf (MEDIA_PATH)",
-            default=media_path,
-            hint="Relative (./media) or absolute path (/mnt/media, /Volumes/Media, D:\\Media)",
-        )
-        resolved_media = Path(media_path)
-        if not resolved_media.is_absolute():
-            resolved_media = STACK_DIR / resolved_media
-        if not resolved_media.exists():
-            if prompt_yes_no(f"Create missing media directory '{resolved_media}' now?", default=True):
-                resolved_media.mkdir(parents=True, exist_ok=True)
-                print(green(f"  Created {resolved_media}"))
+    # Universal Local Admin Login (only prompted if at least one selected app uses env logins)
+    use_shared_default = (
+        str(existing_env_only.get("USE_SHARED_LOGIN", "")).lower() != "false"
+        if existing_env_only and "USE_SHARED_LOGIN" in existing_env_only
+        else (auth_mode == "simple")
+    )
+    use_shared_login = use_shared_default
+    admin_email = existing.get("ADMIN_EMAIL") or existing.get("NPM_EMAIL") or f"admin@{existing.get('LOCAL_DOMAIN', 'home.lan')}"
+    admin_user = existing.get("ADMIN_USER") or existing.get("PAPERLESS_ADMIN_USER") or "admin"
+    admin_pw = existing.get("ADMIN_PASSWORD", "")
 
+    pihole_pw = existing.get("PIHOLE_PASSWORD", "changeme-pihole-password")
+    npm_email = existing.get("NPM_EMAIL", "admin@example.com")
+    npm_pw = existing.get("NPM_PASSWORD", "changeme")
+
+    needs_shared_prompt = bool(SHARED_LOGIN_PROFILES & chosen_set) and (
+        auth_mode == "hardened" or bool({"pihole", "npm"} & chosen_set)
+    )
+    if needs_shared_prompt:
+        print(dim("\n  Universal Local Login — reuse one email/username/password across Pi-hole, NPM, Paperless & Dozzle."))
+        print(dim("  (Apps like Home Assistant, Jellyfin, Portainer & Immich still create their own account on 1st web visit.)"))
+        use_shared_login = prompt_yes_no(
+            "Use one shared Universal Local Login for supported apps?",
+            default=use_shared_default,
+        )
+        if use_shared_login:
+            if {"npm", "dozzle"} & chosen_set:
+                admin_email = prompt_text(
+                    "Universal Admin Email (ADMIN_EMAIL)",
+                    default=admin_email,
+                    hint="Used for Nginx Proxy Manager & Dozzle.",
+                )
+            if "paperless" in chosen_set:
+                admin_user = prompt_text(
+                    "Universal Admin Username (ADMIN_USER)",
+                    default=admin_user,
+                    hint="Used for Paperless-ngx.",
+                )
+            suggested_pw = admin_pw or (pihole_pw if pihole_pw != "changeme-pihole-password" else (npm_pw if npm_pw != "changeme" else ""))
+            admin_pw = prompt_secret(
+                "Universal Local Admin Password (ADMIN_PASSWORD)",
+                default=suggested_pw or generate_password(16),
+                hint="Shared across your selected supported apps (press Enter to keep/use generated, type your own, or type 'gen').",
+                offer_generate=True,
+            )
+        else:
+            if "pihole" in chosen_set:
+                pihole_pw = prompt_secret(
+                    "Pi-hole admin password (PIHOLE_PASSWORD)",
+                    default=pihole_pw,
+                    hint="Required for Pi-hole Web UI (:8053/admin). Type 'gen' for a random password.",
+                    offer_generate=True,
+                )
+            if "npm" in chosen_set:
+                npm_email = prompt_text("Nginx Proxy Manager admin email (NPM_EMAIL)", default=npm_email)
+                npm_pw = prompt_secret(
+                    "Nginx Proxy Manager admin password (NPM_PASSWORD)",
+                    default=npm_pw,
+                    hint="Auto-rotated on first boot. Type 'gen' for a random password.",
+                    offer_generate=True,
+                )
+
+    # Essential hardware / networking toggles (only for apps that need them on 1st boot)
     current_ha_mode = existing_env_only.get("HA_NETWORK_MODE") or default_ha_network_mode()
     want_ha_host = current_ha_mode.lower() == "host"
     if "homeassistant" in chosen_set:
@@ -1821,19 +2264,28 @@ def run_wizard(configure_only: bool = False) -> int:
         want_igpu = prompt_yes_no(
             "Enable Linux GPU hardware acceleration (/dev/dri for Intel QuickSync / AMD VA-API)?",
             default=want_igpu or True,
-            hint="Detected /dev/dri on this Linux host — speeds up Jellyfin transcoding & Frigate camera decode via docker-compose.igpu.yml.",
+            hint="Detected /dev/dri on this Linux host — speeds up Jellyfin transcoding & Frigate camera decode.",
+        )
+
+    zigbee_device = existing.get("ZIGBEE_DEVICE", "/dev/ttyACM0")
+    if "zigbee" in chosen_set:
+        zigbee_device = prompt_text(
+            "Zigbee coordinator path or PoE address (ZIGBEE_DEVICE)",
+            default=zigbee_device,
+            hint="Linux USB dongle: /dev/ttyACM0 or /dev/ttyUSB0. PoE coordinator: tcp://192.168.1.50:6638.",
         )
 
     # -------------------------------------------------------------------------
-    # Step 5: Service-Specific Settings (only for apps you selected!)
+    # Step 5: Optional Advanced & Post-Install Settings (safe defaults pre-filled!)
     # -------------------------------------------------------------------------
-    section(5, total_steps, "Selected Service Settings")
-    pihole_pw = existing.get("PIHOLE_PASSWORD", "changeme-pihole-password")
-    npm_email = existing.get("NPM_EMAIL", "admin@example.com")
-    npm_pw = existing.get("NPM_PASSWORD", "changeme")
+    section(5, total_steps, "Advanced & Post-Install Settings (Optional)")
+    tz = existing.get("TZ") or detect_timezone()
+    local_domain = existing.get("LOCAL_DOMAIN", "home.lan")
     ts_hostname = existing.get("TS_HOSTNAME", "smart-home-box")
     ts_authkey = existing.get("TS_AUTHKEY", "")
-    ts_routes = existing.get("TS_ROUTES", DOCKER_SUBNET)
+    lan_cidr = derive_lan_cidr(host_ip)
+    existing_ts_routes = existing.get("TS_ROUTES", DOCKER_SUBNET)
+    ts_routes = f"{DOCKER_SUBNET},{lan_cidr}" if (lan_cidr and existing_ts_routes == DOCKER_SUBNET) else (existing_ts_routes or DOCKER_SUBNET)
     ts_extra_args = existing.get("TS_EXTRA_ARGS", "")
     want_exit_node = "--advertise-exit-node" in ts_extra_args
     rd_relay_host = existing.get("RUSTDESK_RELAY_HOST", "")
@@ -1843,167 +2295,93 @@ def run_wizard(configure_only: bool = False) -> int:
     diun_ntfy_endpoint = existing.get("DIUN_NTFY_ENDPOINT", "https://ntfy.sh")
     beszel_key = existing.get("BESZEL_KEY", "")
     beszel_token = existing.get("BESZEL_TOKEN", "")
-    immich_upload_path = existing.get("IMMICH_UPLOAD_PATH", "./data/immich/library")
     vaultwarden_signups = str(existing.get("VAULTWARDEN_SIGNUPS", "true")).lower() != "false"
     mealie_allow_signup = str(existing.get("MEALIE_ALLOW_SIGNUP", "true")).lower() != "false"
     paperless_ocr_lang = existing.get("PAPERLESS_OCR_LANGUAGE", "eng")
-    zigbee_device = existing.get("ZIGBEE_DEVICE", "/dev/ttyACM0")
 
-    asked_any = False
-    if "pihole" in chosen_set:
-        asked_any = True
-        pihole_hint = (
-            "Pi-hole requires a Web UI password. Press Enter to keep, type your own, or type 'gen' for a random one."
-            if auth_mode == "simple"
-            else "Required for Pi-hole Web UI (:8053/admin) and Homepage widget (type 'gen' for a strong random password)."
+    print(
+        dim(
+            f"  Smart defaults ready: TZ={tz}, Domain=*.{local_domain}, Data={data_path}"
+            + (f", Media={media_path}" if (MEDIA_CONSUMERS & chosen_set) else "")
+            + (f", Tailscale Routes={ts_routes}" if "tailscale" in chosen_set else "")
         )
-        pihole_pw = prompt_secret(
-            "Pi-hole admin password (PIHOLE_PASSWORD)",
-            default=pihole_pw,
-            hint=pihole_hint,
-            offer_generate=True,
+    )
+    want_advanced = prompt_yes_no(
+        "Customize advanced / post-install settings (TZ, domain, separate drive paths, Tailscale key, Diun alerts, Beszel key, OCR, signup locks)?",
+        default=False,
+    )
+    if want_advanced:
+        tz = prompt_text(
+            "Timezone (IANA format)",
+            default=tz,
+            hint="Example: America/Chicago, America/New_York, Europe/London",
         )
-
-    if "npm" in chosen_set:
-        asked_any = True
-        npm_email = prompt_text(
-            "Nginx Proxy Manager admin email (NPM_EMAIL)",
-            default=npm_email,
-            hint="Used by NPM (:81) and auto-rotated from default admin@example.com on first boot.",
-        )
-        npm_pw = prompt_secret(
-            "Nginx Proxy Manager admin password (NPM_PASSWORD)",
-            default=npm_pw,
-            hint="Enter a password (or type 'gen' for a random one) — setup.py auto-rotates NPM on first boot.",
-            offer_generate=True,
-        )
-
-    if "tailscale" in chosen_set:
-        asked_any = True
-        ts_hostname = prompt_text(
-            "Tailscale device name (TS_HOSTNAME)",
-            default=ts_hostname,
-            hint="Device name shown in your Tailscale Admin Console.",
-        )
-        ts_authkey = prompt_secret(
-            "Tailscale Auth Key (TS_AUTHKEY)",
-            default=ts_authkey,
-            hint="Create a reusable key at https://login.tailscale.com/admin/settings/keys (or leave blank for browser login).",
-            allow_empty=True,
-        )
-        lan_cidr = derive_lan_cidr(host_ip)
-        suggested_routes = f"{DOCKER_SUBNET},{lan_cidr}" if (lan_cidr and ts_routes == DOCKER_SUBNET) else (ts_routes or DOCKER_SUBNET)
-        ts_routes = prompt_text(
-            "Subnets to advertise over Tailscale (TS_ROUTES)",
-            default=suggested_routes,
-            hint=f"Include {DOCKER_SUBNET} + your home LAN CIDR (e.g. {lan_cidr or '192.168.1.0/24'}).",
-            validator=validate_routes,
-        )
-        want_exit_node = prompt_yes_no(
-            "Advertise this box as a Tailscale Exit Node?",
-            default=want_exit_node,
-            hint="Optional: lets remote devices route all internet traffic through your home network.",
-        )
-        extra_tokens = [t for t in ts_extra_args.split() if t != "--advertise-exit-node"]
-        if want_exit_node:
-            extra_tokens.append("--advertise-exit-node")
-        ts_extra_args = " ".join(extra_tokens)
-
-    if "rustdesk" in chosen_set:
-        asked_any = True
-        rd_relay_host = prompt_text(
-            "RustDesk relay host (RUSTDESK_RELAY_HOST)",
-            default=rd_relay_host,
-            hint=f"Leave blank to automatically use HOST_IP ({host_ip}), or enter rustdesk.{local_domain}.",
-            allow_empty=True,
-        )
-
-    if "diun" in chosen_set:
-        asked_any = True
-        print(dim("\n  Diun checks your selected container images for updates and notifies you (never auto-restarts)."))
-        diun_schedule = prompt_text(
-            "Diun check schedule (cron, DIUN_SCHEDULE)",
-            default=diun_schedule,
-            hint="Default '0 8 * * *' checks once daily at 8:00 AM.",
-        )
-        diun_discord = prompt_secret(
-            "Diun Discord Webhook URL (optional, DIUN_DISCORD_WEBHOOK)",
-            default=diun_discord,
-            hint="Paste a Discord channel webhook URL to get update alerts, or leave blank to skip.",
-            allow_empty=True,
-        )
-        diun_ntfy_topic = prompt_text(
-            "Diun ntfy.sh topic for phone push alerts (optional, DIUN_NTFY_TOPIC)",
-            default=diun_ntfy_topic,
-            hint="Pick any unique topic name (e.g. my-homelab-updates-8472) & subscribe in the free ntfy app, or leave blank.",
-            allow_empty=True,
-        )
-        if diun_ntfy_topic:
-            diun_ntfy_endpoint = prompt_text(
-                "Diun ntfy server URL (DIUN_NTFY_ENDPOINT)",
-                default=diun_ntfy_endpoint or "https://ntfy.sh",
-                hint="Default: https://ntfy.sh (or your own self-hosted ntfy server).",
+        if {"pihole", "npm", "rustdesk"} & chosen_set:
+            local_domain = prompt_text(
+                "Local domain suffix (LOCAL_DOMAIN)",
+                default=local_domain,
+                hint="Creates home.<domain>, ha.<domain>, etc.",
+                validator=validate_domain,
             )
-
-    if "beszel" in chosen_set:
-        asked_any = True
-        print(dim("\n  Beszel Agent pairing (leave blank on first boot; paste after Add System in Beszel :8090):"))
-        beszel_key = prompt_text(
-            "Beszel Agent Public Key (optional, BESZEL_KEY)",
-            default=beszel_key,
-            hint="Leave blank on first run, then re-run setup or Web UI to paste your Beszel key.",
-            allow_empty=True,
+        data_path = normalize_env_path(
+            prompt_text("Override Docker data folder (DATA_PATH)", default=data_path),
+            "./data",
         )
-        if beszel_key:
-            beszel_token = prompt_secret(
-                "Beszel Agent Token (optional, BESZEL_TOKEN)",
-                default=beszel_token,
-                hint="Paste the token shown alongside your Beszel key (if required by your Beszel version).",
+        if MEDIA_CONSUMERS & chosen_set:
+            media_path = normalize_env_path(
+                prompt_text("Override Media folder (MEDIA_PATH)", default=media_path),
+                "./media",
+            )
+        if "immich" in chosen_set:
+            immich_upload_path = normalize_env_path(
+                prompt_text("Override Immich photo library folder (IMMICH_UPLOAD_PATH)", default=immich_upload_path),
+                f"{data_path}/immich/library",
+            )
+        if "tailscale" in chosen_set:
+            ts_hostname = prompt_text("Tailscale device name (TS_HOSTNAME)", default=ts_hostname)
+            ts_authkey = prompt_secret(
+                "Tailscale Auth Key (optional, TS_AUTHKEY)",
+                default=ts_authkey,
+                hint="Create a reusable key at https://login.tailscale.com/admin/settings/keys (or leave blank for browser login).",
                 allow_empty=True,
             )
-
-    if "immich" in chosen_set:
-        asked_any = True
-        immich_upload_path = prompt_text(
-            "Immich photo/video library folder (IMMICH_UPLOAD_PATH)",
-            default=immich_upload_path,
-            hint="Point to a large/external drive (e.g. /mnt/photos) or keep ./data/immich/library.",
-        )
-
-    if "zigbee" in chosen_set:
-        asked_any = True
-        zigbee_device = prompt_text(
-            "Zigbee coordinator path or PoE address (ZIGBEE_DEVICE)",
-            default=zigbee_device,
-            hint="Linux USB dongle: /dev/ttyACM0 or /dev/ttyUSB0 (auto-mounts via docker-compose.zigbee-usb.yml). PoE coordinator: tcp://192.168.1.50:6638.",
-        )
-
-    if "paperless" in chosen_set:
-        asked_any = True
-        paperless_ocr_lang = prompt_text(
-            "Paperless-ngx OCR language code(s) (PAPERLESS_OCR_LANGUAGE)",
-            default=paperless_ocr_lang,
-            hint="Tesseract 3-letter code(s), e.g. eng, deu, spa, fra, or eng+spa.",
-        )
-
-    if "vaultwarden" in chosen_set:
-        asked_any = True
-        vaultwarden_signups = prompt_yes_no(
-            "Allow new Vaultwarden account signups (VAULTWARDEN_SIGNUPS)?",
-            default=vaultwarden_signups,
-            hint="Keep Yes for initial setup, then re-run setup and pick No once family accounts are created.",
-        )
-
-    if "mealie" in chosen_set:
-        asked_any = True
-        mealie_allow_signup = prompt_yes_no(
-            "Allow new Mealie account signups (MEALIE_ALLOW_SIGNUP)?",
-            default=mealie_allow_signup,
-            hint="Keep Yes for initial setup, then switch to No once family accounts are created.",
-        )
-
-    if not asked_any:
-        print(dim("  None of your selected apps need extra .env credentials — skipping directly to review!"))
+            ts_routes = prompt_text(
+                "Subnets to advertise over Tailscale (TS_ROUTES)",
+                default=ts_routes,
+                validator=validate_routes,
+            )
+            want_exit_node = prompt_yes_no("Advertise this box as a Tailscale Exit Node?", default=want_exit_node)
+            extra_tokens = [t for t in ts_extra_args.split() if t != "--advertise-exit-node"]
+            if want_exit_node:
+                extra_tokens.append("--advertise-exit-node")
+            ts_extra_args = " ".join(extra_tokens)
+        if "rustdesk" in chosen_set:
+            rd_relay_host = prompt_text(
+                "RustDesk relay host (optional, RUSTDESK_RELAY_HOST)",
+                default=rd_relay_host,
+                hint=f"Leave blank to automatically use HOST_IP ({host_ip}).",
+                allow_empty=True,
+            )
+        if "diun" in chosen_set:
+            diun_schedule = prompt_text("Diun check schedule (cron, DIUN_SCHEDULE)", default=diun_schedule)
+            diun_discord = prompt_secret("Diun Discord Webhook URL (optional)", default=diun_discord, allow_empty=True)
+            diun_ntfy_topic = prompt_text("Diun ntfy.sh phone alert topic (optional)", default=diun_ntfy_topic, allow_empty=True)
+            if diun_ntfy_topic:
+                diun_ntfy_endpoint = prompt_text("Diun ntfy server URL", default=diun_ntfy_endpoint or "https://ntfy.sh")
+        if "beszel" in chosen_set:
+            beszel_key = prompt_text("Beszel Agent Public Key (optional on 1st boot)", default=beszel_key, allow_empty=True)
+            if beszel_key:
+                beszel_token = prompt_secret("Beszel Agent Token (optional)", default=beszel_token, allow_empty=True)
+        if "paperless" in chosen_set:
+            paperless_ocr_lang = prompt_text(
+                "Paperless-ngx OCR language code(s) (PAPERLESS_OCR_LANGUAGE)",
+                default=paperless_ocr_lang,
+                hint="Tesseract 3-letter code(s), e.g. eng, deu, spa, fra, or eng+spa.",
+            )
+        if "vaultwarden" in chosen_set:
+            vaultwarden_signups = prompt_yes_no("Allow new Vaultwarden account signups?", default=vaultwarden_signups)
+        if "mealie" in chosen_set:
+            mealie_allow_signup = prompt_yes_no("Allow new Mealie account signups?", default=mealie_allow_signup)
 
     # -------------------------------------------------------------------------
     # Step 6: Review & Write .env
@@ -2016,6 +2394,10 @@ def run_wizard(configure_only: bool = False) -> int:
             "HOST_IP": host_ip,
             "LOCAL_DOMAIN": local_domain,
             "AUTH_MODE": auth_mode,
+            "USE_SHARED_LOGIN": "true" if use_shared_login else "false",
+            "ADMIN_EMAIL": admin_email,
+            "ADMIN_USER": admin_user,
+            "ADMIN_PASSWORD": admin_pw,
             "HA_NETWORK_MODE": "host" if want_ha_host else "bridge",
             "ENABLE_LINUX_IGPU": "true" if want_igpu else "false",
             "PIHOLE_PASSWORD": pihole_pw,
@@ -2023,6 +2405,8 @@ def run_wizard(configure_only: bool = False) -> int:
             "PIHOLE_DNSSEC": existing.get("PIHOLE_DNSSEC", "true"),
             "NPM_EMAIL": npm_email,
             "NPM_PASSWORD": npm_pw,
+            "INSTALL_DIR": install_dir,
+            "DATA_PATH": data_path,
             "MEDIA_PATH": media_path,
             "HOMEPAGE_ALLOWED_HOSTS": existing.get("HOMEPAGE_ALLOWED_HOSTS", "*"),
             "TS_HOSTNAME": ts_hostname,
@@ -2045,6 +2429,8 @@ def run_wizard(configure_only: bool = False) -> int:
         }
     )
     resolve_compose_env(new_values, chosen_profiles)
+    for note in apply_shared_login_env(new_values, chosen_profiles):
+        print(green(f"  [auth] {note}"))
     secret_notes = apply_auth_mode_env(auth_mode, new_values, chosen_profiles)
     for note in secret_notes:
         print(green(f"  [auto] {note}"))
@@ -2053,6 +2439,7 @@ def run_wizard(configure_only: bool = False) -> int:
     print(f"  Est. Idle RAM       : ~{ram_est:.2f} GB")
     print(f"  Access / Login Mode : {auth_mode} ({'minimal/no optional logins' if auth_mode == 'simple' else 'logins everywhere'})")
     print(f"  Timezone / Host IP  : {new_values['TZ']} / {new_values['HOST_IP']}")
+    print(f"  Docker Data Folder  : {new_values['DATA_PATH']} ({get_data_dir(new_values)})")
     if {"pihole", "npm", "rustdesk"} & chosen_set:
         print(f"  Local Domain        : *.{new_values['LOCAL_DOMAIN']}")
     if "homeassistant" in chosen_set:
@@ -2166,22 +2553,26 @@ def run_backup() -> int:
                 return None
         return tarinfo
 
-    items = [
-        p
-        for p in (
-            ENV_FILE,
-            STACK_DIR / "docker-compose.yml",
-            HA_HOST_COMPOSE_FILE,
-            ZIGBEE_USB_COMPOSE_FILE,
-            IGPU_COMPOSE_FILE,
-            STACK_DIR / "data",
+    env_backup = parse_env_file(ENV_EXAMPLE)
+    env_backup.update(parse_env_file(ENV_FILE))
+    data_dir = get_data_dir(env_backup)
+
+    named_items = [
+        (p, name)
+        for p, name in (
+            (ENV_FILE, ".env"),
+            (STACK_DIR / "docker-compose.yml", "docker-compose.yml"),
+            (HA_HOST_COMPOSE_FILE, HA_HOST_COMPOSE_FILE.name),
+            (ZIGBEE_USB_COMPOSE_FILE, ZIGBEE_USB_COMPOSE_FILE.name),
+            (IGPU_COMPOSE_FILE, IGPU_COMPOSE_FILE.name),
+            (data_dir, "data"),
         )
         if p.exists()
     ]
     print(f"==> Creating backup archive: {archive_path}")
     with tarfile.open(archive_path, "w:gz") as tar:
-        for item in items:
-            tar.add(item, arcname=item.relative_to(STACK_DIR).as_posix(), filter=_filter)
+        for item, arcname in named_items:
+            tar.add(item, arcname=arcname, filter=_filter)
     if platform.system() != "Windows":
         try:
             os.chmod(archive_path, 0o600)
@@ -2255,6 +2646,8 @@ def run_update(skip_backup: bool = False, skip_repo: bool = False, prune_images:
     env.update(parse_env_file(ENV_FILE))
     enabled_profiles = parse_profiles(env.get("COMPOSE_PROFILES", ""))
     resolve_compose_env(env, enabled_profiles)
+    for note in apply_shared_login_env(env, enabled_profiles):
+        print(green(f"  [auth] {note}"))
     for note in ensure_app_directories(env, enabled_profiles, create_media=True):
         print(green(f"  [dir]  {note}"))
     for note in write_diun_env_file(env, enabled_profiles):
@@ -2322,6 +2715,8 @@ def run_apps_manager() -> int:
 
     env["COMPOSE_PROFILES"] = ",".join(chosen_profiles)
     resolve_compose_env(env, chosen_profiles)
+    for note in apply_shared_login_env(env, chosen_profiles):
+        print(green(f"  [auth] {note}"))
     auth_mode = (env.get("AUTH_MODE") or "simple").strip().lower()
     for note in apply_auth_mode_env(auth_mode, env, chosen_profiles):
         print(green(f"  [auto] {note}"))
@@ -2416,7 +2811,12 @@ def main() -> int:
     mode.add_argument(
         "--backup",
         action="store_true",
-        help="Create a timestamped backup archive of .env, docker-compose.yml, and ./data/ in ./backups/.",
+        help="Create a timestamped backup archive of .env, docker-compose.yml, and DATA_PATH in ./backups/.",
+    )
+    mode.add_argument(
+        "--summary",
+        action="store_true",
+        help="Print a copyable cheat sheet of all enabled app URLs, paths, and login notes.",
     )
     parser.add_argument(
         "--no-backup",
@@ -2459,6 +2859,11 @@ def main() -> int:
             return run_connect_only()
         if args.backup:
             return run_backup()
+        if args.summary:
+            env = parse_env_file(ENV_EXAMPLE)
+            env.update(parse_env_file(ENV_FILE))
+            print(build_stack_summary_text(env, include_passwords=False))
+            return 0
         return run_wizard(configure_only=args.configure_only)
     except KeyboardInterrupt:
         print(yellow("\n\nSetup cancelled by user."))

@@ -2278,7 +2278,7 @@ bash linux/homelab.sh              # Smart first-run setup / returning menu
 bash linux/homelab.sh update       # One-step safe backup + update</pre>
             <button class="copy-btn" type="button">Copy</button>
           </div>
-          <p>Direct subcommands: <code>setup</code>, <code>cli</code>, <code>start</code>, <code>update</code>, <code>apps</code>, <code>backup</code>, <code>stop</code>, <code>status</code>.</p>
+          <p>Direct subcommands: <code>setup</code>, <code>cli</code>, <code>start</code>, <code>update</code>, <code>apps</code>, <code>backup</code>, <code>stop</code>, <code>status</code>. Inside the Browser Setup UI, you can also click <strong>Browse&hellip;</strong> to choose any custom install folder (<code>DATA_PATH</code>) or external drive for all Docker container data, media, and photos.</p>
         </div>
 
         <div class="tab-pane" id="os-windows">
@@ -2291,7 +2291,7 @@ bash linux/homelab.sh update       # One-step safe backup + update</pre>
 .\windows\homelab.ps1 cli          # Terminal wizard instead of browser UI</pre>
             <button class="copy-btn" type="button">Copy</button>
           </div>
-          <p>Direct subcommands: <code>setup</code>, <code>cli</code>, <code>start</code>, <code>update</code>, <code>apps</code>, <code>backup</code>, <code>stop</code>, <code>status</code>.</p>
+          <p>Direct subcommands: <code>setup</code>, <code>cli</code>, <code>start</code>, <code>update</code>, <code>apps</code>, <code>backup</code>, <code>stop</code>, <code>status</code>. Inside the Browser Setup UI, you can also click <strong>Browse&hellip;</strong> to choose any custom install folder (<code>DATA_PATH</code>) or external drive for all Docker container data, media, and photos.</p>
         </div>
 
         <div class="tab-pane" id="os-flags">
@@ -2306,7 +2306,8 @@ bash linux/homelab.sh update       # One-step safe backup + update</pre>
 python3 setup.py --web       # Browser Setup &amp; Control UI (127.0.0.1:8765)
 python3 setup.py --apps      # Add / remove any of the 24 bespoke apps
 python3 setup.py --update    # Safe backup -> git pull -> pull -> restart -> prune
-python3 setup.py --backup    # Create chmod-600 snapshot in ./backups/</pre>
+python3 setup.py --backup    # Create chmod-600 snapshot in ./backups/
+python3 setup.py --summary   # Print your personal URLs &amp; logins cheat sheet</pre>
             <button class="copy-btn" type="button">Copy</button>
           </div>
         </div>

@@ -55,7 +55,7 @@ def build_state() -> dict:
 
     enabled_profiles = setup.parse_profiles(env.get("COMPOSE_PROFILES", ""))
     ts_ip, ts_login_url = setup.get_tailscale_status() if (daemon_ok and "tailscale" in enabled_profiles) else ("", "")
-    rd_key = setup.read_rustdesk_pubkey(wait_seconds=1) if "rustdesk" in enabled_profiles else ""
+    rd_key = setup.read_rustdesk_pubkey(wait_seconds=1, values=env) if "rustdesk" in enabled_profiles else ""
     fb_pw = setup.get_filebrowser_initial_password() if (daemon_ok and "filebrowser" in enabled_profiles) else ""
 
     app_catalog = []
@@ -84,6 +84,7 @@ def build_state() -> dict:
             "arch": platform.machine(),
             "python": platform.python_version(),
             "stack_dir": str(setup.STACK_DIR),
+            "data_dir_resolved": str(setup.get_data_dir(env)),
             "env_exists": setup.ENV_FILE.is_file(),
             "compose_cmd": " ".join(compose_cmd) if compose_cmd else "",
             "daemon_ok": daemon_ok,
@@ -93,15 +94,26 @@ def build_state() -> dict:
             "detected_cidr": detected_cidr or "",
             "detected_tz": detected_tz,
             "has_linux_igpu": setup.has_linux_igpu(),
+            "port_conflicts": setup.check_port_conflicts(),
         },
         "env": {
             "TZ": env.get("TZ") or detected_tz,
             "HOST_IP": env.get("HOST_IP") or detected_ip or "127.0.0.1",
             "LOCAL_DOMAIN": env.get("LOCAL_DOMAIN") or "home.lan",
             "AUTH_MODE": auth_mode,
+            "USE_SHARED_LOGIN": (
+                str(env_only.get("USE_SHARED_LOGIN", "")).lower() != "false"
+                if (env_only and "USE_SHARED_LOGIN" in env_only)
+                else (auth_mode == "simple")
+            ),
+            "ADMIN_EMAIL": env.get("ADMIN_EMAIL") or env.get("NPM_EMAIL") or "admin@home.lan",
+            "ADMIN_USER": env.get("ADMIN_USER") or env.get("PAPERLESS_ADMIN_USER") or "admin",
+            "ADMIN_PASSWORD": env.get("ADMIN_PASSWORD") or "",
             "HA_NETWORK_MODE": ha_mode,
             "HA_HOST_NETWORK": ha_mode.lower() == "host",
             "ENABLE_LINUX_IGPU": str(env.get("ENABLE_LINUX_IGPU", "false")).lower() in ("true", "1", "yes"),
+            "INSTALL_DIR": env.get("INSTALL_DIR") or ".",
+            "DATA_PATH": env.get("DATA_PATH") or "./data",
             "MEDIA_PATH": env.get("MEDIA_PATH") or "./media",
             "PIHOLE_PASSWORD": env.get("PIHOLE_PASSWORD") or "changeme-pihole-password",
             "PIHOLE_UPSTREAM_DNS": env.get("PIHOLE_UPSTREAM_DNS") or "1.1.1.1;9.9.9.9",
@@ -140,6 +152,79 @@ def build_state() -> dict:
     }
 
 
+def list_host_directories(raw_path: str = "") -> dict:
+    """List subdirectories on the local host for the 127.0.0.1 Web UI folder picker."""
+    cleaned = (raw_path or "").strip()
+    if cleaned:
+        norm = setup.normalize_env_path(cleaned, str(setup.STACK_DIR))
+        target = Path(norm)
+        if not target.is_absolute():
+            target = setup.STACK_DIR / target
+    else:
+        target = setup.STACK_DIR
+
+    def _safe_is_dir(p: Path) -> bool:
+        try:
+            return p.is_dir()
+        except OSError:
+            return False
+
+    def _safe_exists(p: Path) -> bool:
+        try:
+            return p.exists()
+        except OSError:
+            return False
+
+    # Walk up if the user typed a folder that doesn't exist yet
+    probe = target
+    while not _safe_exists(probe) and probe.parent != probe:
+        probe = probe.parent
+    if not _safe_is_dir(probe):
+        probe = setup.STACK_DIR
+
+    try:
+        resolved = probe.resolve()
+    except OSError:
+        resolved = probe
+
+    dirs: list[dict[str, str]] = []
+    try:
+        entries = sorted(resolved.iterdir(), key=lambda p: p.name.lower())
+        for entry in entries:
+            if entry.name.startswith("."):
+                continue
+            if _safe_is_dir(entry):
+                dirs.append({"name": entry.name, "path": str(entry).replace("\\", "/")})
+    except OSError as exc:
+        return {"ok": False, "error": f"Cannot read folder {resolved}: {exc}"}
+
+    parent_path = str(resolved.parent).replace("\\", "/") if resolved.parent != resolved else ""
+
+    roots: list[dict[str, str]] = [
+        {"label": "Repo Folder", "path": str(setup.STACK_DIR).replace("\\", "/")},
+        {"label": "Home", "path": str(Path.home()).replace("\\", "/")},
+    ]
+    if platform.system() == "Windows":
+        for letter in "CDEFGHIJKLMNOPQRSTUVWXYZ":
+            if _safe_exists(Path(f"{letter}:/")):
+                roots.append({"label": f"{letter}: Drive", "path": f"{letter}:/"})
+    elif platform.system() == "Darwin":
+        if _safe_is_dir(Path("/Volumes")):
+            roots.append({"label": "Volumes", "path": "/Volumes"})
+    else:
+        for cand, lbl in (("/srv", "/srv"), ("/opt", "/opt"), ("/mnt", "/mnt"), ("/media", "/media")):
+            if _safe_is_dir(Path(cand)):
+                roots.append({"label": lbl, "path": cand})
+
+    return {
+        "ok": True,
+        "current": str(resolved).replace("\\", "/"),
+        "parent": parent_path,
+        "dirs": dirs,
+        "roots": roots,
+    }
+
+
 def _clean(payload: dict, key: str, default: str = "") -> str:
     return setup.sanitize_env_value(str(payload.get(key, default)))
 
@@ -163,7 +248,18 @@ def validate_and_save_payload(payload: dict) -> tuple[bool, list[str], dict[str,
     tz = _clean(payload, "TZ") or "America/Chicago"
     host_ip = _clean(payload, "HOST_IP") or "127.0.0.1"
     local_domain = _clean(payload, "LOCAL_DOMAIN") or "home.lan"
-    media_path = _clean(payload, "MEDIA_PATH") or "./media"
+    install_dir = setup.normalize_env_path(_clean(payload, "INSTALL_DIR"), ".")
+    if install_dir in ("", "./"):
+        install_dir = "."
+    unified_storage = bool(payload.get("UNIFIED_STORAGE", False))
+    data_path = setup.normalize_env_path(_clean(payload, "DATA_PATH"), "./data")
+    media_path = setup.normalize_env_path(_clean(payload, "MEDIA_PATH"), "./media")
+
+    use_shared_login = bool(payload.get("USE_SHARED_LOGIN", False))
+    admin_email = _clean(payload, "ADMIN_EMAIL") or "admin@home.lan"
+    admin_user = _clean(payload, "ADMIN_USER") or "admin"
+    admin_pw = _clean(payload, "ADMIN_PASSWORD")
+
     pihole_pw = _clean(payload, "PIHOLE_PASSWORD")
     pihole_upstreams = _clean(payload, "PIHOLE_UPSTREAM_DNS") or "1.1.1.1;9.9.9.9"
     pihole_dnssec = "true" if _clean(payload, "PIHOLE_DNSSEC", "true").lower() in ("true", "1", "yes") else "false"
@@ -178,6 +274,13 @@ def validate_and_save_payload(payload: dict) -> tuple[bool, list[str], dict[str,
     ha_host_network = bool(payload.get("HA_HOST_NETWORK", setup.default_ha_network_mode() == "host"))
     enable_linux_igpu = bool(payload.get("ENABLE_LINUX_IGPU", False))
 
+    if use_shared_login and admin_pw:
+        if "pihole" in profile_set:
+            pihole_pw = admin_pw
+        if "npm" in profile_set:
+            npm_email = admin_email
+            npm_pw = admin_pw
+
     ip_err = setup.validate_ipv4(host_ip)
     if ip_err:
         errors.append(f"Host IP: {ip_err}")
@@ -191,10 +294,13 @@ def validate_and_save_payload(payload: dict) -> tuple[bool, list[str], dict[str,
         if routes_err:
             errors.append(f"Tailscale Routes: {routes_err}")
 
-    if "pihole" in profile_set and not pihole_pw:
-        errors.append("Pi-hole Password cannot be empty when Pi-hole is selected.")
-    if "npm" in profile_set and not npm_pw:
-        errors.append("Nginx Proxy Manager Password cannot be empty when NPM is selected.")
+    if use_shared_login and ({"pihole", "npm"} & profile_set) and not admin_pw:
+        errors.append("Universal Admin Password cannot be empty when Pi-hole or Nginx Proxy Manager is selected.")
+    else:
+        if "pihole" in profile_set and not pihole_pw:
+            errors.append("Pi-hole Password cannot be empty when Pi-hole is selected.")
+        if "npm" in profile_set and not npm_pw:
+            errors.append("Nginx Proxy Manager Password cannot be empty when NPM is selected.")
 
     if errors:
         return False, errors, {}, []
@@ -213,8 +319,14 @@ def validate_and_save_payload(payload: dict) -> tuple[bool, list[str], dict[str,
             "HOST_IP": host_ip,
             "LOCAL_DOMAIN": local_domain,
             "AUTH_MODE": auth_mode,
+            "USE_SHARED_LOGIN": "true" if use_shared_login else "false",
+            "ADMIN_EMAIL": admin_email,
+            "ADMIN_USER": admin_user,
+            "ADMIN_PASSWORD": admin_pw,
             "HA_NETWORK_MODE": "host" if ha_host_network else "bridge",
             "ENABLE_LINUX_IGPU": "true" if enable_linux_igpu else "false",
+            "INSTALL_DIR": install_dir,
+            "DATA_PATH": data_path,
             "MEDIA_PATH": media_path,
             "PIHOLE_PASSWORD": pihole_pw or values.get("PIHOLE_PASSWORD", "changeme-pihole-password"),
             "PIHOLE_UPSTREAM_DNS": pihole_upstreams,
@@ -230,12 +342,15 @@ def validate_and_save_payload(payload: dict) -> tuple[bool, list[str], dict[str,
         }
     )
 
+    if unified_storage:
+        setup.apply_install_dir_paths(values, install_dir, unified=True)
+    elif payload.get("IMMICH_UPLOAD_PATH"):
+        values["IMMICH_UPLOAD_PATH"] = setup.normalize_env_path(_clean(payload, "IMMICH_UPLOAD_PATH"), f"{data_path}/immich/library")
+
     if "BESZEL_KEY" in payload:
         values["BESZEL_KEY"] = _clean(payload, "BESZEL_KEY")
     if "BESZEL_TOKEN" in payload:
         values["BESZEL_TOKEN"] = _clean(payload, "BESZEL_TOKEN")
-    if payload.get("IMMICH_UPLOAD_PATH"):
-        values["IMMICH_UPLOAD_PATH"] = _clean(payload, "IMMICH_UPLOAD_PATH")
     if "VAULTWARDEN_SIGNUPS" in payload:
         values["VAULTWARDEN_SIGNUPS"] = (
             "true" if _clean(payload, "VAULTWARDEN_SIGNUPS").lower() in ("true", "1", "yes") else "false"
@@ -258,7 +373,8 @@ def validate_and_save_payload(payload: dict) -> tuple[bool, list[str], dict[str,
         values["DIUN_NTFY_TOPIC"] = _clean(payload, "DIUN_NTFY_TOPIC")
 
     setup.resolve_compose_env(values, profiles)
-    notes = setup.apply_auth_mode_env(auth_mode, values, profiles)
+    notes = setup.apply_shared_login_env(values, profiles)
+    notes.extend(setup.apply_auth_mode_env(auth_mode, values, profiles))
     notes.extend(setup.ensure_app_directories(values, profiles, create_media=create_media))
     notes.extend(setup.write_diun_env_file(values, profiles))
 
@@ -524,6 +640,60 @@ WEB_HTML = r"""<!DOCTYPE html>
     }
     .live-item .lbl { font-size: 0.72rem; text-transform: uppercase; color: var(--muted); font-weight: 700; }
     .live-item .val { margin-top: 0.2rem; font-weight: 600; word-break: break-all; }
+
+    /* Folder Picker Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 90;
+      background: rgba(2, 6, 23, 0.76); backdrop-filter: blur(4px);
+      display: none; align-items: center; justify-content: center; padding: 1rem;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      width: min(640px, 100%); max-height: 84vh;
+      background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+      display: flex; flex-direction: column; overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+    }
+    .modal-head {
+      padding: 0.9rem 1.1rem; border-bottom: 1px solid var(--soft);
+      display: flex; justify-content: space-between; align-items: center; gap: 0.75rem;
+    }
+    .modal-head h3 { margin: 0; font-size: 1rem; }
+    .modal-body { padding: 0.9rem 1.1rem; display: flex; flex-direction: column; gap: 0.7rem; overflow: hidden; }
+    .modal-roots { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+    .dir-list {
+      border: 1px solid var(--soft); background: var(--code); border-radius: 10px;
+      max-height: 280px; overflow-y: auto; padding: 0.3rem;
+    }
+    .dir-row {
+      display: flex; align-items: center; gap: 0.5rem; width: 100%;
+      background: transparent; border: none; color: var(--text); text-align: left;
+      padding: 0.48rem 0.65rem; border-radius: 7px; cursor: pointer; font-size: 0.86rem;
+    }
+    .dir-row:hover { background: var(--accent-soft); }
+    .modal-foot {
+      padding: 0.85rem 1.1rem; border-top: 1px solid var(--soft);
+      display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; flex-wrap: wrap;
+    }
+    details.adv-details { padding: 0; }
+    details.adv-details > summary {
+      list-style: none; cursor: pointer; padding: 1.05rem 1.25rem;
+      display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;
+    }
+    details.adv-details > summary::-webkit-details-marker { display: none; }
+    details.adv-details > summary h2 { margin: 0; font-size: 1.02rem; }
+    details.adv-details > summary span { font-size: 0.82rem; color: var(--muted); }
+    details.adv-details .adv-inner {
+      padding: 0 1.25rem 1.25rem; border-top: 1px solid var(--soft); padding-top: 1rem;
+    }
+    .port-warn {
+      background: var(--amber-soft); border: 1px solid rgba(251, 191, 36, 0.45);
+      border-radius: 10px; padding: 0.75rem 1rem; margin-bottom: 1rem; font-size: 0.84rem; color: #fef3c7;
+    }
+    .port-warn ul { margin: 0.35rem 0 0 1.2rem; padding: 0; }
+    .subpanel {
+      background: rgba(11, 17, 32, 0.55); border: 1px solid var(--soft); border-radius: 10px; padding: 0.9rem 1rem;
+    }
   </style>
 </head>
 <body>
@@ -548,6 +718,7 @@ WEB_HTML = r"""<!DOCTYPE html>
 
     <!-- System Preflight -->
     <div class="preflight" id="preflightGrid"></div>
+    <div id="portConflictBanner" class="port-warn hidden"></div>
 
     <!-- Section 1: Bespoke Per-App Selection -->
     <section class="card">
@@ -600,17 +771,22 @@ WEB_HTML = r"""<!DOCTYPE html>
       </div>
     </section>
 
-    <!-- Section 3: Core Network & Selected App Paths -->
+    <!-- Section 3: Essentials (Install Folder, Host IP, Universal Login & Hardware) -->
     <section class="card">
       <div class="card-head">
-        <h2>3. Core Network, Timezone &amp; Paths</h2>
-        <span>Only shows fields needed for the apps you picked above</span>
+        <h2>3. Essentials &mdash; Install Folder, Host IP &amp; Universal Login</h2>
+        <span>Everything needed for first boot (safe defaults are pre-filled for everything else)</span>
       </div>
       <div class="grid-2">
         <div class="field">
-          <label for="f_TZ">Timezone (IANA)</label>
-          <input id="f_TZ" type="text" placeholder="America/Chicago" />
-          <small>Used by your selected containers for logs, schedules, and automations.</small>
+          <label for="f_INSTALL_DIR">Base Install Folder (All Docker Data, Media &amp; Photos)</label>
+          <div class="input-row">
+            <input id="f_INSTALL_DIR" type="text" placeholder=". (inside repo folder)" />
+            <button class="btn sm browse-dir" data-target="f_INSTALL_DIR" data-title="Choose Base Install Folder" type="button">Browse&hellip;</button>
+            <button class="btn sm" id="resetInstallDirBtn" type="button">Repo Folder</button>
+          </div>
+          <label class="check-row"><input id="f_UNIFIED_STORAGE" type="checkbox" checked /> Keep Docker data, media &amp; photos together in this folder</label>
+          <small id="installDirHint">Keep <code>.</code> to store inside the repo folder, or pick any folder / external SSD.</small>
         </div>
         <div class="field">
           <label for="f_HOST_IP">Smart Home Box IPv4 (HOST_IP)</label>
@@ -621,16 +797,35 @@ WEB_HTML = r"""<!DOCTYPE html>
           </div>
           <small id="hostIpHint">Use your static LAN IP for home + Tailscale access, or 127.0.0.1 for local testing.</small>
         </div>
-        <div class="field" id="fieldLocalDomain">
-          <label for="f_LOCAL_DOMAIN">Local Domain Suffix (LOCAL_DOMAIN)</label>
-          <input id="f_LOCAL_DOMAIN" type="text" placeholder="home.lan" />
-          <small>Creates <code>home.&lt;domain&gt;</code>, <code>ha.&lt;domain&gt;</code>, <code>pdf.&lt;domain&gt;</code>, etc.</small>
+
+        <!-- Universal Local Admin Login -->
+        <div class="field subpanel" id="universalLoginBox" style="grid-column: 1 / -1;">
+          <label style="color:var(--accent);font-weight:700;">Universal Local Admin Login</label>
+          <label class="check-row">
+            <input id="f_USE_SHARED_LOGIN" type="checkbox" checked />
+            <span>Use one shared email / username / password across supported local apps (Pi-hole, NPM, Paperless, Dozzle)</span>
+          </label>
+          <div class="grid-2" id="sharedLoginFields" style="margin-top:0.5rem;">
+            <div class="field" id="grpAdminEmail">
+              <label for="f_ADMIN_EMAIL">Admin Email</label>
+              <input id="f_ADMIN_EMAIL" type="email" placeholder="admin@home.lan" />
+            </div>
+            <div class="field" id="grpAdminUser">
+              <label for="f_ADMIN_USER">Admin Username (Paperless)</label>
+              <input id="f_ADMIN_USER" type="text" placeholder="admin" />
+            </div>
+            <div class="field" id="grpAdminPw" style="grid-column: 1 / -1;">
+              <label for="f_ADMIN_PASSWORD">Universal Local Password</label>
+              <div class="input-row">
+                <input id="f_ADMIN_PASSWORD" type="password" placeholder="Enter one easy local password (or click Gen)" />
+                <button class="btn sm toggle-pw" data-target="f_ADMIN_PASSWORD" type="button">Show</button>
+                <button class="btn sm gen-pw" data-target="f_ADMIN_PASSWORD" type="button">Gen</button>
+              </div>
+            </div>
+          </div>
+          <small id="sharedLoginHint" style="margin-top:0.35rem;">Auto-applies to selected supported apps. Apps with their own onboarding (Home Assistant, Jellyfin, Portainer, Immich, Vaultwarden, Mealie) still ask you to create an account on first web visit.</small>
         </div>
-        <div class="field" id="fieldMediaPath">
-          <label for="f_MEDIA_PATH">Media Folder (MEDIA_PATH)</label>
-          <input id="f_MEDIA_PATH" type="text" placeholder="./media" />
-          <label class="check-row"><input id="f_CREATE_MEDIA_DIR" type="checkbox" checked /> Create folder automatically if missing</label>
-        </div>
+
         <div class="field" id="fieldHaHost" style="grid-column: 1 / -1;">
           <label>Home Assistant LAN Device Discovery</label>
           <label class="check-row">
@@ -647,137 +842,170 @@ WEB_HTML = r"""<!DOCTYPE html>
           </label>
           <small id="igpuHint">Greatly reduces CPU usage for video transcoding and camera decoding on Linux mini-PCs/NUCs.</small>
         </div>
-      </div>
-    </section>
-
-    <!-- Section 4: Conditional Service Credentials & Remote Access -->
-    <section class="card" id="secCredentials">
-      <div class="card-head">
-        <h2>4. Selected Service Credentials &amp; Remote Access</h2>
-        <span id="credSubhead">Only shown for services you selected that require .env settings</span>
-      </div>
-      <div id="noExtraCredsMsg" class="hidden" style="color:var(--green);font-size:0.88rem;">
-        None of your selected apps require extra <code>.env</code> credentials &mdash; you're ready to Save &amp; Launch!
-      </div>
-      <div class="grid-2" id="credGrid">
-        <div class="field" id="grpPiholePw">
-          <label for="f_PIHOLE_PASSWORD">Pi-hole Admin Password</label>
-          <div class="input-row">
-            <input id="f_PIHOLE_PASSWORD" type="password" />
-            <button class="btn sm toggle-pw" data-target="f_PIHOLE_PASSWORD" type="button">Show</button>
-            <button class="btn sm gen-pw" data-target="f_PIHOLE_PASSWORD" type="button">Gen</button>
-          </div>
-          <small>Required by Pi-hole (:8053/admin) and the live Homepage widget.</small>
-        </div>
-        <div class="field" id="grpPiholeDns">
-          <label for="f_PIHOLE_UPSTREAM_DNS">Pi-hole Upstream DNS</label>
-          <input id="f_PIHOLE_UPSTREAM_DNS" type="text" placeholder="1.1.1.1;9.9.9.9" />
-          <label class="check-row"><input id="f_PIHOLE_DNSSEC" type="checkbox" checked /> Enable DNSSEC validation</label>
-        </div>
-        <div class="field" id="grpNpmEmail">
-          <label for="f_NPM_EMAIL">Nginx Proxy Manager Admin Email</label>
-          <input id="f_NPM_EMAIL" type="email" placeholder="you@example.com" />
-          <small>Auto-rotated from <code>admin@example.com</code> on first boot.</small>
-        </div>
-        <div class="field" id="grpNpmPw">
-          <label for="f_NPM_PASSWORD">Nginx Proxy Manager Admin Password</label>
-          <div class="input-row">
-            <input id="f_NPM_PASSWORD" type="password" />
-            <button class="btn sm toggle-pw" data-target="f_NPM_PASSWORD" type="button">Show</button>
-            <button class="btn sm gen-pw" data-target="f_NPM_PASSWORD" type="button">Gen</button>
-          </div>
-          <small>Auto-rotated from <code>changeme</code> on first boot &amp; used for automatic proxy wiring.</small>
-        </div>
-        <div class="field" id="grpTsHost">
-          <label for="f_TS_HOSTNAME">Tailscale Device Name (TS_HOSTNAME)</label>
-          <input id="f_TS_HOSTNAME" type="text" placeholder="smart-home-box" />
-          <small>Name shown in your Tailscale Admin Console.</small>
-        </div>
-        <div class="field" id="grpTsKey">
-          <label for="f_TS_AUTHKEY">Tailscale Reusable Auth Key (Optional)</label>
-          <div class="input-row">
-            <input id="f_TS_AUTHKEY" type="password" placeholder="tskey-auth-... (or leave blank)" />
-            <button class="btn sm toggle-pw" data-target="f_TS_AUTHKEY" type="button">Show</button>
-          </div>
-          <small>Create at <a href="https://login.tailscale.com/admin/settings/keys" target="_blank" rel="noopener">Tailscale Admin &rarr; Keys</a>, or leave blank for browser login.</small>
-        </div>
-        <div class="field" id="grpTsRoutes">
-          <label for="f_TS_ROUTES">Advertised Subnet Routes (TS_ROUTES)</label>
-          <div class="input-row">
-            <input id="f_TS_ROUTES" type="text" placeholder="172.30.0.0/24,192.168.1.0/24" />
-            <button class="btn sm" id="autoRoutesBtn" type="button">Auto-Fill</button>
-          </div>
-          <label class="check-row"><input id="f_TS_EXIT_NODE" type="checkbox" /> Advertise Tailscale Exit Node (<code>--advertise-exit-node</code>)</label>
-        </div>
-        <div class="field" id="grpRustdesk">
-          <label for="f_RUSTDESK_RELAY_HOST">RustDesk Relay Host (Optional)</label>
-          <input id="f_RUSTDESK_RELAY_HOST" type="text" placeholder="Leave blank to use HOST_IP" />
-          <small>Runs in strict encrypted-only mode (<code>-k _</code>) over LAN &amp; Tailscale.</small>
-        </div>
-        <div class="field" id="grpDiunSchedule">
-          <label for="f_DIUN_SCHEDULE">Diun Update Check Schedule (Cron)</label>
-          <input id="f_DIUN_SCHEDULE" type="text" placeholder="0 8 * * *" />
-          <small>Checks selected container images for updates (default: daily at 8:00 AM; never auto-restarts).</small>
-        </div>
-        <div class="field" id="grpDiunDiscord">
-          <label for="f_DIUN_DISCORD_WEBHOOK">Diun Discord Webhook URL (Optional)</label>
-          <div class="input-row">
-            <input id="f_DIUN_DISCORD_WEBHOOK" type="password" placeholder="https://discord.com/api/webhooks/..." />
-            <button class="btn sm toggle-pw" data-target="f_DIUN_DISCORD_WEBHOOK" type="button">Show</button>
-          </div>
-          <small>Auto-wired into <code>data/diun/diun.env</code> (no <code>docker-compose.yml</code> edits needed).</small>
-        </div>
-        <div class="field" id="grpDiunNtfy">
-          <label for="f_DIUN_NTFY_TOPIC">Diun ntfy.sh Phone Alert Topic (Optional)</label>
-          <input id="f_DIUN_NTFY_TOPIC" type="text" placeholder="my-homelab-updates-8472 (or leave blank)" />
-          <small>Subscribe to this topic in the free ntfy phone app for push notifications.</small>
-        </div>
-        <div class="field" id="grpDiunNtfyUrl">
-          <label for="f_DIUN_NTFY_ENDPOINT">Diun ntfy Server URL</label>
-          <input id="f_DIUN_NTFY_ENDPOINT" type="text" placeholder="https://ntfy.sh" />
-          <small>Default <code>https://ntfy.sh</code>, or your own self-hosted ntfy endpoint.</small>
-        </div>
-        <div class="field" id="grpBeszelKey">
-          <label for="f_BESZEL_KEY">Beszel Agent Public Key (Optional on 1st Boot)</label>
-          <input id="f_BESZEL_KEY" type="text" placeholder="Paste after Add System in Beszel :8090" />
-          <small>In Beszel (:8090) &rarr; <strong>Add System</strong> &rarr; Host/IP <code>/beszel_socket/beszel.sock</code>, then paste KEY here &amp; Save/Launch.</small>
-        </div>
-        <div class="field" id="grpBeszelToken">
-          <label for="f_BESZEL_TOKEN">Beszel Agent Token (Optional)</label>
-          <div class="input-row">
-            <input id="f_BESZEL_TOKEN" type="password" placeholder="Paste Beszel token if shown" />
-            <button class="btn sm toggle-pw" data-target="f_BESZEL_TOKEN" type="button">Show</button>
-          </div>
-          <small>Optional companion token shown alongside your Beszel public key.</small>
-        </div>
-        <div class="field" id="grpImmichPath">
-          <label for="f_IMMICH_UPLOAD_PATH">Immich Photo Library Path (IMMICH_UPLOAD_PATH)</label>
-          <input id="f_IMMICH_UPLOAD_PATH" type="text" placeholder="./data/immich/library" />
-          <small>Point to a large/external drive (e.g. <code>/mnt/photos</code>) or keep <code>./data/immich/library</code> (auto-created).</small>
-        </div>
-        <div class="field" id="grpZigbeeDev">
+        <div class="field" id="grpZigbeeDev" style="grid-column: 1 / -1;">
           <label for="f_ZIGBEE_DEVICE">Zigbee Coordinator (USB Path or PoE Address)</label>
           <input id="f_ZIGBEE_DEVICE" type="text" placeholder="/dev/ttyACM0 or tcp://192.168.1.50:6638" />
           <small>Linux USB sticks (<code>/dev/...</code>) auto-load <code>docker-compose.zigbee-usb.yml</code>; PoE coordinators (<code>tcp://...</code>) need no USB mount.</small>
         </div>
-        <div class="field" id="grpPaperlessLang">
-          <label for="f_PAPERLESS_OCR_LANGUAGE">Paperless-ngx OCR Language(s)</label>
-          <input id="f_PAPERLESS_OCR_LANGUAGE" type="text" placeholder="eng" />
-          <small>3-letter Tesseract code(s), e.g. <code>eng</code>, <code>deu</code>, <code>spa</code>, <code>fra</code>, or <code>eng+spa</code>. Auto-creates <code>data/paperless/consume</code>.</small>
-        </div>
-        <div class="field" id="grpSignups">
-          <label>Account Signup Locks</label>
-          <label class="check-row" id="rowVwSignups"><input id="f_VAULTWARDEN_SIGNUPS" type="checkbox" checked /> Allow new Vaultwarden account signups (uncheck after onboarding)</label>
-          <label class="check-row" id="rowMealieSignups"><input id="f_MEALIE_ALLOW_SIGNUP" type="checkbox" checked /> Allow new Mealie account signups (uncheck after onboarding)</label>
-        </div>
       </div>
     </section>
+
+    <!-- Section 4: Collapsible Advanced & Post-Install Options -->
+    <details class="card adv-details" id="secAdvanced">
+      <summary>
+        <h2>4. Advanced &amp; Post-Install Settings &#9662;</h2>
+        <span id="advSummaryHint">Optional &mdash; click to customize Timezone, Domain, separate drive paths, per-app passwords, Tailscale, Diun alerts, Beszel key, OCR &amp; signup locks</span>
+      </summary>
+      <div class="adv-inner">
+        <div class="grid-2" id="credGrid">
+          <div class="field">
+            <label for="f_TZ">Timezone (IANA)</label>
+            <input id="f_TZ" type="text" placeholder="America/Chicago" />
+            <small>Auto-detected from this machine; used for container logs &amp; schedules.</small>
+          </div>
+          <div class="field" id="fieldLocalDomain">
+            <label for="f_LOCAL_DOMAIN">Local Domain Suffix (LOCAL_DOMAIN)</label>
+            <input id="f_LOCAL_DOMAIN" type="text" placeholder="home.lan" />
+            <small>Creates <code>home.&lt;domain&gt;</code>, <code>ha.&lt;domain&gt;</code>, <code>pdf.&lt;domain&gt;</code>, etc.</small>
+          </div>
+          <div class="field" id="fieldDataPath">
+            <label for="f_DATA_PATH">Override Docker Data Folder (DATA_PATH)</label>
+            <div class="input-row">
+              <input id="f_DATA_PATH" type="text" placeholder="./data" />
+              <button class="btn sm browse-dir" data-target="f_DATA_PATH" data-title="Choose Docker Data Folder" type="button">Browse&hellip;</button>
+              <button class="btn sm" id="resetDataPathBtn" type="button">./data</button>
+            </div>
+            <small id="dataPathHint">All 24 apps store configs, databases &amp; keys here.</small>
+          </div>
+          <div class="field" id="fieldMediaPath">
+            <label for="f_MEDIA_PATH">Override Media Folder (MEDIA_PATH)</label>
+            <div class="input-row">
+              <input id="f_MEDIA_PATH" type="text" placeholder="./media" />
+              <button class="btn sm browse-dir" data-target="f_MEDIA_PATH" data-title="Choose Media Library Folder" type="button">Browse&hellip;</button>
+            </div>
+            <label class="check-row"><input id="f_CREATE_MEDIA_DIR" type="checkbox" checked /> Create folder automatically if missing</label>
+          </div>
+          <div class="field" id="grpImmichPath">
+            <label for="f_IMMICH_UPLOAD_PATH">Override Immich Photo Library (IMMICH_UPLOAD_PATH)</label>
+            <div class="input-row">
+              <input id="f_IMMICH_UPLOAD_PATH" type="text" placeholder="./data/immich/library" />
+              <button class="btn sm browse-dir" data-target="f_IMMICH_UPLOAD_PATH" data-title="Choose Immich Photo Library Folder" type="button">Browse&hellip;</button>
+            </div>
+            <small>Point to a separate drive/NAS (e.g. <code>/mnt/photos</code>) or leave synced with Base Install Folder.</small>
+          </div>
+          <div class="field" id="grpPiholePw">
+            <label for="f_PIHOLE_PASSWORD">Pi-hole Admin Password (Individual Override)</label>
+            <div class="input-row">
+              <input id="f_PIHOLE_PASSWORD" type="password" />
+              <button class="btn sm toggle-pw" data-target="f_PIHOLE_PASSWORD" type="button">Show</button>
+              <button class="btn sm gen-pw" data-target="f_PIHOLE_PASSWORD" type="button">Gen</button>
+            </div>
+            <small>Shown when Universal Local Login is turned off.</small>
+          </div>
+          <div class="field" id="grpPiholeDns">
+            <label for="f_PIHOLE_UPSTREAM_DNS">Pi-hole Upstream DNS</label>
+            <input id="f_PIHOLE_UPSTREAM_DNS" type="text" placeholder="1.1.1.1;9.9.9.9" />
+            <label class="check-row"><input id="f_PIHOLE_DNSSEC" type="checkbox" checked /> Enable DNSSEC validation</label>
+          </div>
+          <div class="field" id="grpNpmEmail">
+            <label for="f_NPM_EMAIL">Nginx Proxy Manager Admin Email (Individual Override)</label>
+            <input id="f_NPM_EMAIL" type="email" placeholder="you@example.com" />
+            <small>Auto-rotated from <code>admin@example.com</code> on first boot.</small>
+          </div>
+          <div class="field" id="grpNpmPw">
+            <label for="f_NPM_PASSWORD">Nginx Proxy Manager Admin Password (Individual Override)</label>
+            <div class="input-row">
+              <input id="f_NPM_PASSWORD" type="password" />
+              <button class="btn sm toggle-pw" data-target="f_NPM_PASSWORD" type="button">Show</button>
+              <button class="btn sm gen-pw" data-target="f_NPM_PASSWORD" type="button">Gen</button>
+            </div>
+            <small>Shown when Universal Local Login is turned off.</small>
+          </div>
+          <div class="field" id="grpTsHost">
+            <label for="f_TS_HOSTNAME">Tailscale Device Name (TS_HOSTNAME)</label>
+            <input id="f_TS_HOSTNAME" type="text" placeholder="smart-home-box" />
+            <small>Name shown in your Tailscale Admin Console.</small>
+          </div>
+          <div class="field" id="grpTsKey">
+            <label for="f_TS_AUTHKEY">Tailscale Reusable Auth Key (Optional)</label>
+            <div class="input-row">
+              <input id="f_TS_AUTHKEY" type="password" placeholder="tskey-auth-... (or leave blank)" />
+              <button class="btn sm toggle-pw" data-target="f_TS_AUTHKEY" type="button">Show</button>
+            </div>
+            <small>Create at <a href="https://login.tailscale.com/admin/settings/keys" target="_blank" rel="noopener">Tailscale Admin &rarr; Keys</a>, or leave blank for browser login.</small>
+          </div>
+          <div class="field" id="grpTsRoutes">
+            <label for="f_TS_ROUTES">Advertised Subnet Routes (TS_ROUTES)</label>
+            <div class="input-row">
+              <input id="f_TS_ROUTES" type="text" placeholder="172.30.0.0/24,192.168.1.0/24" />
+              <button class="btn sm" id="autoRoutesBtn" type="button">Auto-Fill</button>
+            </div>
+            <label class="check-row"><input id="f_TS_EXIT_NODE" type="checkbox" /> Advertise Tailscale Exit Node (<code>--advertise-exit-node</code>)</label>
+          </div>
+          <div class="field" id="grpRustdesk">
+            <label for="f_RUSTDESK_RELAY_HOST">RustDesk Relay Host (Optional)</label>
+            <input id="f_RUSTDESK_RELAY_HOST" type="text" placeholder="Leave blank to use HOST_IP" />
+            <small>Runs in strict encrypted-only mode (<code>-k _</code>) over LAN &amp; Tailscale.</small>
+          </div>
+          <div class="field" id="grpDiunSchedule">
+            <label for="f_DIUN_SCHEDULE">Diun Update Check Schedule (Cron)</label>
+            <input id="f_DIUN_SCHEDULE" type="text" placeholder="0 8 * * *" />
+            <small>Checks selected container images for updates (default: daily at 8:00 AM; never auto-restarts).</small>
+          </div>
+          <div class="field" id="grpDiunDiscord">
+            <label for="f_DIUN_DISCORD_WEBHOOK">Diun Discord Webhook URL (Optional)</label>
+            <div class="input-row">
+              <input id="f_DIUN_DISCORD_WEBHOOK" type="password" placeholder="https://discord.com/api/webhooks/..." />
+              <button class="btn sm toggle-pw" data-target="f_DIUN_DISCORD_WEBHOOK" type="button">Show</button>
+            </div>
+            <small>Auto-wired into <code>diun.env</code> (no <code>docker-compose.yml</code> edits needed).</small>
+          </div>
+          <div class="field" id="grpDiunNtfy">
+            <label for="f_DIUN_NTFY_TOPIC">Diun ntfy.sh Phone Alert Topic (Optional)</label>
+            <input id="f_DIUN_NTFY_TOPIC" type="text" placeholder="my-homelab-updates-8472 (or leave blank)" />
+            <small>Subscribe to this topic in the free ntfy phone app for push notifications.</small>
+          </div>
+          <div class="field" id="grpDiunNtfyUrl">
+            <label for="f_DIUN_NTFY_ENDPOINT">Diun ntfy Server URL</label>
+            <input id="f_DIUN_NTFY_ENDPOINT" type="text" placeholder="https://ntfy.sh" />
+            <small>Default <code>https://ntfy.sh</code>, or your own self-hosted ntfy endpoint.</small>
+          </div>
+          <div class="field" id="grpBeszelKey">
+            <label for="f_BESZEL_KEY">Beszel Agent Public Key (Post-Install)</label>
+            <input id="f_BESZEL_KEY" type="text" placeholder="Paste after Add System in Beszel :8090" />
+            <small>In Beszel (:8090) &rarr; <strong>Add System</strong> &rarr; Host/IP <code>/beszel_socket/beszel.sock</code>, then paste KEY here &amp; Save/Launch.</small>
+          </div>
+          <div class="field" id="grpBeszelToken">
+            <label for="f_BESZEL_TOKEN">Beszel Agent Token (Post-Install)</label>
+            <div class="input-row">
+              <input id="f_BESZEL_TOKEN" type="password" placeholder="Paste Beszel token if shown" />
+              <button class="btn sm toggle-pw" data-target="f_BESZEL_TOKEN" type="button">Show</button>
+            </div>
+            <small>Optional companion token shown alongside your Beszel public key.</small>
+          </div>
+          <div class="field" id="grpPaperlessLang">
+            <label for="f_PAPERLESS_OCR_LANGUAGE">Paperless-ngx OCR Language(s)</label>
+            <input id="f_PAPERLESS_OCR_LANGUAGE" type="text" placeholder="eng" />
+            <small>3-letter Tesseract code(s), e.g. <code>eng</code>, <code>deu</code>, <code>spa</code>, <code>fra</code>, or <code>eng+spa</code>. Auto-creates <code>paperless/consume</code>.</small>
+          </div>
+          <div class="field" id="grpSignups">
+            <label>Account Signup Locks (Post-Install)</label>
+            <label class="check-row" id="rowVwSignups"><input id="f_VAULTWARDEN_SIGNUPS" type="checkbox" checked /> Allow new Vaultwarden account signups (uncheck after onboarding)</label>
+            <label class="check-row" id="rowMealieSignups"><input id="f_MEALIE_ALLOW_SIGNUP" type="checkbox" checked /> Allow new Mealie account signups (uncheck after onboarding)</label>
+          </div>
+        </div>
+      </div>
+    </details>
 
     <!-- Live Status & Connection Details -->
     <section class="card" id="liveSection">
       <div class="card-head">
         <h2>Live Stack Status &amp; Connection Details</h2>
-        <button class="btn sm" id="refreshBtn" type="button">Refresh Live Status</button>
+        <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+          <button class="btn sm" id="copySummaryBtn" type="button">Copy Cheat Sheet</button>
+          <button class="btn sm" id="downloadSummaryBtn" type="button">Download Cheat Sheet (.txt)</button>
+          <button class="btn sm" id="refreshBtn" type="button">Refresh Live Status</button>
+        </div>
       </div>
       <div class="live-grid" id="liveGrid"></div>
       <div id="logContainer" style="display:none; margin-top: 0.9rem;">
@@ -796,6 +1024,34 @@ WEB_HTML = r"""<!DOCTYPE html>
       </div>
     </div>
   </main>
+
+  <!-- Local Host Folder Picker Modal -->
+  <div class="modal-backdrop" id="dirModal" role="dialog" aria-modal="true" aria-labelledby="dirModalTitle">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="dirModalTitle">Choose Folder</h3>
+        <button class="btn sm" id="dirCloseBtn" type="button">Close</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-roots" id="dirRoots"></div>
+        <div class="input-row">
+          <input id="dirPathInput" type="text" placeholder="/path/to/folder" />
+          <button class="btn sm" id="dirGoBtn" type="button">Open</button>
+          <button class="btn sm" id="dirUpBtn" type="button">Up &uarr;</button>
+        </div>
+        <div class="dir-list" id="dirList"></div>
+        <div class="input-row">
+          <input id="dirNewName" type="text" placeholder="Create new subfolder (e.g. homelab-data)" />
+          <button class="btn sm" id="dirMkdirBtn" type="button">+ New Folder</button>
+        </div>
+        <small id="dirModalMsg" style="color:var(--muted);"></small>
+      </div>
+      <div class="modal-foot">
+        <small style="color:var(--muted);">Selected: <code id="dirSelectedPreview"></code></small>
+        <button class="btn primary" id="dirUseBtn" type="button">Use This Folder</button>
+      </div>
+    </div>
+  </div>
 
   <script>
     const CSRF_TOKEN = "__CSRF_TOKEN__";
@@ -886,6 +1142,41 @@ WEB_HTML = r"""<!DOCTYPE html>
       document.getElementById("modeHardenedPill").textContent = currentAuthMode === "hardened" ? "Selected" : "Hardened";
     }
 
+    function updatePortConflictBanner() {
+      const banner = document.getElementById("portConflictBanner");
+      if (!banner || !STATE || !STATE.system) return;
+      const relevant = (STATE.system.port_conflicts || []).filter((c) => selectedProfiles.has(c.profile));
+      if (!relevant.length) {
+        banner.classList.add("hidden");
+        banner.innerHTML = "";
+        return;
+      }
+      const rows = relevant.map((c) => `<li><strong>Port ${c.port}</strong> (${escHtml(c.name)}): ${escHtml(c.hint)}</li>`).join("");
+      banner.innerHTML = `<strong>Port Conflict Warning (for selected non-running apps):</strong><ul>${rows}</ul>`;
+      banner.classList.remove("hidden");
+    }
+
+    function updateInstallDirPreview() {
+      const base = (document.getElementById("f_INSTALL_DIR").value || ".").trim() || ".";
+      const unified = document.getElementById("f_UNIFIED_STORAGE").checked;
+      const hint = document.getElementById("installDirHint");
+      const stackDir = (STATE && STATE.system && STATE.system.stack_dir) || ".";
+      if (unified) {
+        const dPath = base === "." ? "./data" : `${base}/data`;
+        const mPath = base === "." ? "./media" : `${base}/media`;
+        const pPath = base === "." ? "./data/immich/library" : `${base}/photos`;
+        document.getElementById("f_DATA_PATH").value = dPath;
+        document.getElementById("f_MEDIA_PATH").value = mPath;
+        document.getElementById("f_IMMICH_UPLOAD_PATH").value = pPath;
+        lastDataPath = dPath;
+        if (hint) {
+          hint.innerHTML = `Repo/Compose files: <code>${escHtml(stackDir)}</code>.<br>All container storage &rarr; Data: <code>${escHtml(dPath)}</code>, Media: <code>${escHtml(mPath)}</code>, Photos: <code>${escHtml(pPath)}</code>.`;
+        }
+      } else if (hint) {
+        hint.innerHTML = `Repo/Compose files: <code>${escHtml(stackDir)}</code>. Using custom per-folder paths configured in Section 4 (Advanced).`;
+      }
+    }
+
     function updateConditionalSections() {
       const hasMedia = Array.from(MEDIA_CONSUMERS).some((p) => selectedProfiles.has(p));
       const hasHa = selectedProfiles.has("homeassistant");
@@ -899,19 +1190,40 @@ WEB_HTML = r"""<!DOCTYPE html>
       const hasImmich = selectedProfiles.has("immich");
       const hasZigbee = selectedProfiles.has("zigbee");
       const hasPaperless = selectedProfiles.has("paperless");
+      const hasDozzle = selectedProfiles.has("dozzle");
       const hasVw = selectedProfiles.has("vaultwarden");
       const hasMealie = selectedProfiles.has("mealie");
       const showIgpu = (selectedProfiles.has("jellyfin") || selectedProfiles.has("frigate")) && STATE && STATE.system.os === "Linux";
+
+      const sharedApps = [];
+      if (hasPihole) sharedApps.push("Pi-hole");
+      if (hasNpm) sharedApps.push("NPM");
+      if (hasPaperless) sharedApps.push(currentAuthMode === "simple" ? "Paperless (auto-login)" : "Paperless");
+      if (hasDozzle && currentAuthMode === "hardened") sharedApps.push("Dozzle");
+      const showUniversal = sharedApps.length > 0;
+      const useShared = document.getElementById("f_USE_SHARED_LOGIN").checked;
+
+      document.getElementById("universalLoginBox").classList.toggle("hidden", !showUniversal);
+      document.getElementById("sharedLoginFields").classList.toggle("hidden", !useShared);
+      document.getElementById("grpAdminEmail").classList.toggle("hidden", !(hasNpm || (hasDozzle && currentAuthMode === "hardened")));
+      document.getElementById("grpAdminUser").classList.toggle("hidden", !hasPaperless);
+      const sharedHint = document.getElementById("sharedLoginHint");
+      if (sharedHint && showUniversal) {
+        sharedHint.innerHTML = useShared
+          ? `Applies automatically to: <strong>${escHtml(sharedApps.join(", "))}</strong>. Apps with their own onboarding (Home Assistant, Jellyfin, Portainer, Immich, Vaultwarden, Mealie) still create their account on first web visit.`
+          : `Universal login is OFF &mdash; set individual passwords for <strong>${escHtml(sharedApps.join(", "))}</strong> in Section 4 (Advanced) below.`;
+      }
 
       document.getElementById("fieldMediaPath").classList.toggle("hidden", !hasMedia);
       document.getElementById("fieldHaHost").classList.toggle("hidden", !hasHa);
       document.getElementById("fieldLinuxIgpu").classList.toggle("hidden", !showIgpu);
       document.getElementById("fieldLocalDomain").classList.toggle("hidden", !hasDomain);
 
-      document.getElementById("grpPiholePw").classList.toggle("hidden", !hasPihole);
+      // Individual password fields only shown when Universal Login is OFF
+      document.getElementById("grpPiholePw").classList.toggle("hidden", !(hasPihole && !useShared));
       document.getElementById("grpPiholeDns").classList.toggle("hidden", !hasPihole);
-      document.getElementById("grpNpmEmail").classList.toggle("hidden", !hasNpm);
-      document.getElementById("grpNpmPw").classList.toggle("hidden", !hasNpm);
+      document.getElementById("grpNpmEmail").classList.toggle("hidden", !(hasNpm && !useShared));
+      document.getElementById("grpNpmPw").classList.toggle("hidden", !(hasNpm && !useShared));
       document.getElementById("grpTsHost").classList.toggle("hidden", !hasTs);
       document.getElementById("grpTsKey").classList.toggle("hidden", !hasTs);
       document.getElementById("grpTsRoutes").classList.toggle("hidden", !hasTs);
@@ -929,10 +1241,8 @@ WEB_HTML = r"""<!DOCTYPE html>
       document.getElementById("rowMealieSignups").classList.toggle("hidden", !hasMealie);
       document.getElementById("grpSignups").classList.toggle("hidden", !(hasVw || hasMealie));
 
-      const anyCreds = hasPihole || hasNpm || hasTs || hasRd || hasDiun || hasBeszel || hasImmich || hasZigbee || hasPaperless || hasVw || hasMealie;
-      document.getElementById("noExtraCredsMsg").classList.toggle("hidden", anyCreds);
-      document.getElementById("credGrid").classList.toggle("hidden", !anyCreds);
       document.getElementById("connectOnlyBtn").classList.toggle("hidden", !hasNpm);
+      updatePortConflictBanner();
     }
 
     function renderOptionalApps() {
@@ -1078,8 +1388,15 @@ WEB_HTML = r"""<!DOCTYPE html>
         HOST_IP: document.getElementById("f_HOST_IP").value,
         LOCAL_DOMAIN: document.getElementById("f_LOCAL_DOMAIN").value,
         AUTH_MODE: currentAuthMode,
+        USE_SHARED_LOGIN: document.getElementById("f_USE_SHARED_LOGIN").checked,
+        ADMIN_EMAIL: document.getElementById("f_ADMIN_EMAIL").value,
+        ADMIN_USER: document.getElementById("f_ADMIN_USER").value,
+        ADMIN_PASSWORD: document.getElementById("f_ADMIN_PASSWORD").value,
         HA_HOST_NETWORK: document.getElementById("f_HA_HOST_NETWORK").checked,
         ENABLE_LINUX_IGPU: document.getElementById("f_ENABLE_LINUX_IGPU").checked,
+        INSTALL_DIR: document.getElementById("f_INSTALL_DIR").value,
+        UNIFIED_STORAGE: document.getElementById("f_UNIFIED_STORAGE").checked,
+        DATA_PATH: document.getElementById("f_DATA_PATH").value,
         MEDIA_PATH: document.getElementById("f_MEDIA_PATH").value,
         CREATE_MEDIA_DIR: document.getElementById("f_CREATE_MEDIA_DIR").checked,
         PIHOLE_PASSWORD: document.getElementById("f_PIHOLE_PASSWORD").value,
@@ -1110,10 +1427,25 @@ WEB_HTML = r"""<!DOCTYPE html>
     function hydrateForm(state) {
       STATE = state;
       const e = state.env;
-      ["TZ","HOST_IP","LOCAL_DOMAIN","MEDIA_PATH","PIHOLE_PASSWORD","PIHOLE_UPSTREAM_DNS","NPM_EMAIL","NPM_PASSWORD","TS_HOSTNAME","TS_AUTHKEY","TS_ROUTES","RUSTDESK_RELAY_HOST","BESZEL_KEY","BESZEL_TOKEN","IMMICH_UPLOAD_PATH","ZIGBEE_DEVICE","PAPERLESS_OCR_LANGUAGE","DIUN_SCHEDULE","DIUN_DISCORD_WEBHOOK","DIUN_NTFY_TOPIC","DIUN_NTFY_ENDPOINT"].forEach((k) => {
+      ["TZ","HOST_IP","LOCAL_DOMAIN","INSTALL_DIR","DATA_PATH","MEDIA_PATH","ADMIN_EMAIL","ADMIN_USER","ADMIN_PASSWORD","PIHOLE_PASSWORD","PIHOLE_UPSTREAM_DNS","NPM_EMAIL","NPM_PASSWORD","TS_HOSTNAME","TS_AUTHKEY","TS_ROUTES","RUSTDESK_RELAY_HOST","BESZEL_KEY","BESZEL_TOKEN","IMMICH_UPLOAD_PATH","ZIGBEE_DEVICE","PAPERLESS_OCR_LANGUAGE","DIUN_SCHEDULE","DIUN_DISCORD_WEBHOOK","DIUN_NTFY_TOPIC","DIUN_NTFY_ENDPOINT"].forEach((k) => {
         const el = document.getElementById("f_" + k);
         if (el) el.value = e[k] || "";
       });
+      // Detect whether storage paths match the unified base folder layout
+      const baseDir = (e.INSTALL_DIR || ".").trim() || ".";
+      const expData = baseDir === "." ? "./data" : `${baseDir}/data`;
+      const expMedia = baseDir === "." ? "./media" : `${baseDir}/media`;
+      const expPhotos = baseDir === "." ? "./data/immich/library" : `${baseDir}/photos`;
+      const isUnified = (e.DATA_PATH || "./data") === expData && (e.MEDIA_PATH || "./media") === expMedia && (e.IMMICH_UPLOAD_PATH || "./data/immich/library") === expPhotos;
+      document.getElementById("f_UNIFIED_STORAGE").checked = isUnified;
+      document.getElementById("f_USE_SHARED_LOGIN").checked = !!e.USE_SHARED_LOGIN;
+
+      const dataHint = document.getElementById("dataPathHint");
+      lastDataPath = e.DATA_PATH || "./data";
+      if (dataHint && state.system) {
+        dataHint.innerHTML = `Resolved Docker data path: <code>${escHtml(state.system.data_dir_resolved)}</code>. Starter configs are auto-copied on first run without overwriting.`;
+      }
+      updateInstallDirPreview();
       document.getElementById("f_PIHOLE_DNSSEC").checked = String(e.PIHOLE_DNSSEC).toLowerCase() !== "false";
       document.getElementById("f_TS_EXIT_NODE").checked = !!e.TS_EXIT_NODE;
       document.getElementById("f_HA_HOST_NETWORK").checked = !!e.HA_HOST_NETWORK;
@@ -1185,6 +1517,197 @@ WEB_HTML = r"""<!DOCTYPE html>
     });
     document.getElementById("f_HOST_IP").addEventListener("input", renderLive);
 
+    // Sync default Immich library path when DATA_PATH changes (unless user customized Immich path)
+    let lastDataPath = "./data";
+    function syncImmichWithDataPath(newDataPath) {
+      const immEl = document.getElementById("f_IMMICH_UPLOAD_PATH");
+      if (!immEl) return;
+      const cur = (immEl.value || "").trim();
+      const prevDefault = `${lastDataPath}/immich/library`;
+      if (!cur || cur === "./data/immich/library" || cur === prevDefault) {
+        immEl.value = `${newDataPath || "./data"}/immich/library`;
+      }
+      lastDataPath = newDataPath || "./data";
+    }
+    document.getElementById("f_DATA_PATH").addEventListener("change", (ev) => {
+      document.getElementById("f_UNIFIED_STORAGE").checked = false;
+      syncImmichWithDataPath(ev.target.value.trim());
+      updateInstallDirPreview();
+    });
+    document.getElementById("f_MEDIA_PATH").addEventListener("change", () => {
+      document.getElementById("f_UNIFIED_STORAGE").checked = false;
+      updateInstallDirPreview();
+    });
+    document.getElementById("f_IMMICH_UPLOAD_PATH").addEventListener("change", () => {
+      document.getElementById("f_UNIFIED_STORAGE").checked = false;
+      updateInstallDirPreview();
+    });
+    document.getElementById("f_INSTALL_DIR").addEventListener("change", updateInstallDirPreview);
+    document.getElementById("f_UNIFIED_STORAGE").addEventListener("change", updateInstallDirPreview);
+    document.getElementById("resetInstallDirBtn").addEventListener("click", () => {
+      document.getElementById("f_INSTALL_DIR").value = ".";
+      document.getElementById("f_UNIFIED_STORAGE").checked = true;
+      updateInstallDirPreview();
+    });
+    document.getElementById("f_USE_SHARED_LOGIN").addEventListener("change", () => {
+      updateConditionalSections();
+      if (!document.getElementById("f_USE_SHARED_LOGIN").checked) {
+        document.getElementById("secAdvanced").open = true;
+      }
+    });
+    document.getElementById("resetDataPathBtn").addEventListener("click", () => {
+      document.getElementById("f_UNIFIED_STORAGE").checked = false;
+      document.getElementById("f_DATA_PATH").value = "./data";
+      syncImmichWithDataPath("./data");
+      updateInstallDirPreview();
+    });
+
+    // Local Host Folder Picker Modal
+    let activeDirTarget = null;
+    let activeDirCurrent = "";
+    let activeDirParent = "";
+
+    async function loadDirBrowser(targetPath) {
+      const msg = document.getElementById("dirModalMsg");
+      msg.textContent = "Loading folders...";
+      try {
+        const data = await api("/api/list-dirs", { path: targetPath || "" });
+        if (!data.ok) {
+          msg.textContent = data.error || "Could not open folder.";
+          return;
+        }
+        activeDirCurrent = data.current;
+        activeDirParent = data.parent || "";
+        document.getElementById("dirPathInput").value = activeDirCurrent;
+        document.getElementById("dirSelectedPreview").textContent = activeDirCurrent;
+        document.getElementById("dirUpBtn").disabled = !activeDirParent;
+
+        const rootsEl = document.getElementById("dirRoots");
+        rootsEl.innerHTML = "";
+        (data.roots || []).forEach((r) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "btn sm";
+          b.textContent = r.label;
+          b.addEventListener("click", () => loadDirBrowser(r.path));
+          rootsEl.appendChild(b);
+        });
+
+        const listEl = document.getElementById("dirList");
+        listEl.innerHTML = "";
+        if (!data.dirs || data.dirs.length === 0) {
+          listEl.innerHTML = '<div style="padding:0.6rem;color:var(--muted);font-size:0.84rem;">No subfolders here &mdash; click "Use This Folder" or create a new subfolder below.</div>';
+        } else {
+          data.dirs.forEach((d) => {
+            const row = document.createElement("button");
+            row.type = "button";
+            row.className = "dir-row";
+            row.innerHTML = `<span>&#128193;</span><span>${escHtml(d.name)}</span>`;
+            row.addEventListener("click", () => loadDirBrowser(d.path));
+            listEl.appendChild(row);
+          });
+        }
+        msg.textContent = "";
+      } catch (err) {
+        msg.textContent = String(err);
+      }
+    }
+
+    function openDirModal(inputId, title) {
+      activeDirTarget = inputId;
+      document.getElementById("dirModalTitle").textContent = title || "Choose Folder";
+      document.getElementById("dirNewName").value = "";
+      document.getElementById("dirModal").classList.add("open");
+      const currentVal = document.getElementById(inputId).value.trim();
+      loadDirBrowser(currentVal);
+    }
+    function closeDirModal() {
+      document.getElementById("dirModal").classList.remove("open");
+      activeDirTarget = null;
+    }
+
+    document.querySelectorAll(".browse-dir").forEach((btn) => {
+      btn.addEventListener("click", () => openDirModal(btn.dataset.target, btn.dataset.title));
+    });
+    document.getElementById("dirCloseBtn").addEventListener("click", closeDirModal);
+    document.getElementById("dirModal").addEventListener("click", (ev) => {
+      if (ev.target.id === "dirModal") closeDirModal();
+    });
+    document.getElementById("dirGoBtn").addEventListener("click", () => {
+      loadDirBrowser(document.getElementById("dirPathInput").value.trim());
+    });
+    document.getElementById("dirPathInput").addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        loadDirBrowser(ev.target.value.trim());
+      }
+    });
+    document.getElementById("dirUpBtn").addEventListener("click", () => {
+      if (activeDirParent) loadDirBrowser(activeDirParent);
+    });
+    document.getElementById("dirMkdirBtn").addEventListener("click", async () => {
+      const name = document.getElementById("dirNewName").value.trim();
+      const msg = document.getElementById("dirModalMsg");
+      if (!name) { msg.textContent = "Enter a new folder name first."; return; }
+      const res = await api("/api/mkdir", { parent: activeDirCurrent, name });
+      if (res.ok && res.path) {
+        document.getElementById("dirNewName").value = "";
+        await loadDirBrowser(res.path);
+      } else {
+        msg.textContent = res.error || "Failed to create folder.";
+      }
+    });
+    document.getElementById("dirUseBtn").addEventListener("click", () => {
+      if (activeDirTarget && activeDirCurrent) {
+        document.getElementById(activeDirTarget).value = activeDirCurrent;
+        if (activeDirTarget === "f_INSTALL_DIR") {
+          document.getElementById("f_UNIFIED_STORAGE").checked = true;
+          updateInstallDirPreview();
+        } else if (activeDirTarget === "f_DATA_PATH") {
+          document.getElementById("f_UNIFIED_STORAGE").checked = false;
+          syncImmichWithDataPath(activeDirCurrent);
+          updateInstallDirPreview();
+        } else if (activeDirTarget === "f_MEDIA_PATH" || activeDirTarget === "f_IMMICH_UPLOAD_PATH") {
+          document.getElementById("f_UNIFIED_STORAGE").checked = false;
+          updateInstallDirPreview();
+        }
+      }
+      closeDirModal();
+    });
+
+    async function fetchCheatSheetText() {
+      const res = await api("/api/summary", { include_passwords: true });
+      if (!res.ok) throw new Error(res.error || "Could not generate cheat sheet.");
+      return res.summary || "";
+    }
+    document.getElementById("copySummaryBtn").addEventListener("click", async () => {
+      try {
+        const text = await fetchCheatSheetText();
+        await navigator.clipboard.writeText(text);
+        const btn = document.getElementById("copySummaryBtn");
+        btn.textContent = "Copied!";
+        setTimeout(() => { btn.textContent = "Copy Cheat Sheet"; }, 1600);
+      } catch (err) {
+        showAlert("error", escHtml(err));
+      }
+    });
+    document.getElementById("downloadSummaryBtn").addEventListener("click", async () => {
+      try {
+        const text = await fetchCheatSheetText();
+        const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "smart-home-box-summary.txt";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        showAlert("error", escHtml(err));
+      }
+    });
+
     function applyPreset(name) {
       selectedProfiles.clear();
       const list = (STATE && STATE.presets && STATE.presets[name]) || [];
@@ -1202,10 +1725,12 @@ WEB_HTML = r"""<!DOCTYPE html>
     document.getElementById("modeSimpleCard").addEventListener("click", () => {
       currentAuthMode = "simple";
       updateAuthModeUI();
+      updateConditionalSections();
     });
     document.getElementById("modeHardenedCard").addEventListener("click", () => {
       currentAuthMode = "hardened";
       updateAuthModeUI();
+      updateConditionalSections();
     });
 
     document.getElementById("saveOnlyBtn").addEventListener("click", async () => {
@@ -1388,6 +1913,34 @@ def make_handler(csrf_token: str, server_ref: list[ThreadingHTTPServer], bound_h
                 payload = self._read_json()
             except Exception as exc:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": f"Invalid JSON: {exc}"})
+                return
+
+            if path == "/api/list-dirs":
+                self._send_json(HTTPStatus.OK, list_host_directories(str(payload.get("path", ""))))
+                return
+
+            if path == "/api/mkdir":
+                parent_raw = str(payload.get("parent", "")).strip()
+                folder_name = str(payload.get("name", "")).strip()
+                if not folder_name or "/" in folder_name or "\\" in folder_name or folder_name in (".", ".."):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Folder name must be a single folder name (no slashes or '..')."})
+                    return
+                parent_dir = Path(setup.normalize_env_path(parent_raw, str(setup.STACK_DIR)))
+                if not parent_dir.is_absolute():
+                    parent_dir = setup.STACK_DIR / parent_dir
+                try:
+                    new_dir = parent_dir / folder_name
+                    new_dir.mkdir(parents=True, exist_ok=True)
+                    self._send_json(HTTPStatus.OK, {"ok": True, "path": str(new_dir.resolve()).replace("\\", "/")})
+                except OSError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": f"Could not create folder: {exc}"})
+                return
+
+            if path == "/api/summary":
+                env = setup.parse_env_file(setup.ENV_EXAMPLE)
+                env.update(setup.parse_env_file(setup.ENV_FILE))
+                text = setup.build_stack_summary_text(env, include_passwords=bool(payload.get("include_passwords", True)))
+                self._send_json(HTTPStatus.OK, {"ok": True, "summary": text})
                 return
 
             if path == "/api/save":

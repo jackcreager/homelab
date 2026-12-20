@@ -110,7 +110,7 @@ services:
       - TZ=${TZ:-America/Chicago}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - ./data/portainer:/data
+      - ${DATA_PATH:-./data}/portainer:/data
     networks:
       - smarthome
     labels:
@@ -152,8 +152,8 @@ services:
     environment:
       - TZ=${TZ:-America/Chicago}
     volumes:
-      - ./data/nginx-proxy-manager/data:/data
-      - ./data/nginx-proxy-manager/letsencrypt:/etc/letsencrypt
+      - ${DATA_PATH:-./data}/nginx-proxy-manager/data:/data
+      - ${DATA_PATH:-./data}/nginx-proxy-manager/letsencrypt:/etc/letsencrypt
     extra_hosts:
       - "host.docker.internal:host-gateway" # Reach host-mode services (e.g., Home Assistant on Linux)
     networks:
@@ -191,7 +191,7 @@ services:
     environment:
       - TZ=${TZ:-America/Chicago}
     volumes:
-      - ./data/uptime-kuma:/app/data
+      - ${DATA_PATH:-./data}/uptime-kuma:/app/data
       # Docker container monitors: in Uptime Kuma -> Settings -> Docker Hosts, add TCP host
       # `http://docker-socket-proxy:2375` instead of mounting /var/run/docker.sock directly.
     depends_on:
@@ -239,7 +239,7 @@ services:
       # Pre-wired Local DNS records for all core & optional services (resolve *.home.lan -> HOST_IP):
       - FTLCONF_dns_hosts=${HOST_IP:-127.0.0.1} home.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} ha.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} jellyfin.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} iptv.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} pihole.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} uptime.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} portainer.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} proxy.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} rustdesk.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} metrics.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} logs.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} files.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} pdf.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} photos.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} vault.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} recipes.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} docs.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} zigbee.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} cameras.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} scrypted.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} books.${LOCAL_DOMAIN:-home.lan};${HOST_IP:-127.0.0.1} requests.${LOCAL_DOMAIN:-home.lan}
     volumes:
-      - ./data/pihole/etc-pihole:/etc/pihole
+      - ${DATA_PATH:-./data}/pihole/etc-pihole:/etc/pihole
     cap_add:
       - NET_ADMIN
     networks:
@@ -284,7 +284,7 @@ services:
       - TZ=${TZ:-America/Chicago}
       - HOMEPAGE_ALLOWED_HOSTS=${HOMEPAGE_ALLOWED_HOSTS:-*}
     volumes:
-      - ./data/homepage:/app/config
+      - ${DATA_PATH:-./data}/homepage:/app/config
     depends_on:
       - docker-socket-proxy
     extra_hosts:
@@ -323,7 +323,7 @@ services:
     environment:
       - TZ=${TZ:-America/Chicago}
     volumes:
-      - ./data/homeassistant:/config
+      - ${DATA_PATH:-./data}/homeassistant:/config
       - ./user-guide.html:/config/www/user-guide.html:ro           # Serves User Guide at /local/user-guide.html
       - ./technical-guide.html:/config/www/technical-guide.html:ro # Serves Technical Guide at /local/technical-guide.html
       # - /etc/localtime:/etc/localtime:ro # Optional on Linux
@@ -369,8 +369,8 @@ services:
       - TZ=${TZ:-America/Chicago}
       - JELLYFIN_PublishedServerUrl=http://${HOST_IP:-127.0.0.1}:8096
     volumes:
-      - ./data/jellyfin/config:/config
-      - ./data/jellyfin/cache:/cache
+      - ${DATA_PATH:-./data}/jellyfin/config:/config
+      - ${DATA_PATH:-./data}/jellyfin/cache:/cache
       - ${MEDIA_PATH:-./media}:/media
     # LINUX HARDWARE TRANSCODING (Intel QuickSync / AMD VA-API):
     # devices:
@@ -415,7 +415,7 @@ services:
       - TZ=${TZ:-America/Chicago}
       # - HEADLESS=true # Uncomment on headless Linux servers
     volumes:
-      - ./data/rebel-iptv:/app/data
+      - ${DATA_PATH:-./data}/rebel-iptv:/app/data
       # NOTE: /var/run/docker.sock intentionally NOT mounted (use Portainer/Diun for updates).
     networks:
       smarthome:
@@ -474,7 +474,7 @@ services:
       - TS_ACCEPT_DNS=false # Prevents DNS loops when Pi-hole is your Tailnet nameserver
       - TS_EXTRA_ARGS=${TS_EXTRA_ARGS:-}
     volumes:
-      - ./data/tailscale/state:/var/lib/tailscale
+      - ${DATA_PATH:-./data}/tailscale/state:/var/lib/tailscale
     networks:
       smarthome:
         ipv4_address: 172.30.0.250
@@ -521,7 +521,7 @@ services:
     environment:
       - TZ=${TZ:-America/Chicago}
     volumes:
-      - ./data/rustdesk:/root
+      - ${DATA_PATH:-./data}/rustdesk:/root
     depends_on:
       - rustdesk-hbbr
     networks:
@@ -559,7 +559,7 @@ services:
     environment:
       - TZ=${TZ:-America/Chicago}
     volumes:
-      - ./data/rustdesk:/root
+      - ${DATA_PATH:-./data}/rustdesk:/root
     networks:
       smarthome:
         ipv4_address: 172.30.0.121
@@ -593,8 +593,8 @@ services:
       - TZ=${TZ:-America/Chicago}
       - APP_URL=http://${HOST_IP:-127.0.0.1}:8090
     volumes:
-      - ./data/beszel/data:/beszel_data
-      - ./data/beszel/socket:/beszel_socket
+      - ${DATA_PATH:-./data}/beszel/data:/beszel_data
+      - ${DATA_PATH:-./data}/beszel/socket:/beszel_socket
     networks:
       - smarthome
     labels:
@@ -634,8 +634,8 @@ services:
       - KEY=${BESZEL_KEY:-}
       - TOKEN=${BESZEL_TOKEN:-}
     volumes:
-      - ./data/beszel/agent:/var/lib/beszel-agent
-      - ./data/beszel/socket:/beszel_socket
+      - ${DATA_PATH:-./data}/beszel/agent:/var/lib/beszel-agent
+      - ${DATA_PATH:-./data}/beszel/socket:/beszel_socket
     depends_on:
       - docker-socket-proxy
 
@@ -668,7 +668,7 @@ services:
       - DOZZLE_TAILSIZE=300
       - DOZZLE_NO_ANALYTICS=true
     volumes:
-      - ./data/dozzle:/data
+      - ${DATA_PATH:-./data}/dozzle:/data
     depends_on:
       - docker-socket-proxy
     networks:
@@ -707,8 +707,8 @@ services:
       - FB_NOAUTH=${FILEBROWSER_NOAUTH:-false}
     volumes:
       - ${MEDIA_PATH:-./media}:/srv
-      - ./data/filebrowser/database:/database
-      - ./data/filebrowser/config:/config
+      - ${DATA_PATH:-./data}/filebrowser/database:/database
+      - ${DATA_PATH:-./data}/filebrowser/config:/config
     networks:
       - smarthome
     labels:
@@ -748,11 +748,11 @@ services:
       - UI_APPNAME=Smart Home PDF Tools
       - JAVA_OPTS=-Xmx768m
     volumes:
-      - ./data/stirling-pdf/configs:/configs
-      - ./data/stirling-pdf/logs:/logs
-      - ./data/stirling-pdf/customFiles:/customFiles
-      - ./data/stirling-pdf/pipeline:/pipeline
-      - ./data/stirling-pdf/tessdata:/usr/share/tessdata
+      - ${DATA_PATH:-./data}/stirling-pdf/configs:/configs
+      - ${DATA_PATH:-./data}/stirling-pdf/logs:/logs
+      - ${DATA_PATH:-./data}/stirling-pdf/customFiles:/customFiles
+      - ${DATA_PATH:-./data}/stirling-pdf/pipeline:/pipeline
+      - ${DATA_PATH:-./data}/stirling-pdf/tessdata:/usr/share/tessdata
     networks:
       - smarthome
     labels:
@@ -781,7 +781,7 @@ services:
     security_opt:
       - no-new-privileges:true
     env_file:
-      - path: ./data/diun/diun.env
+      - path: ${DATA_PATH:-./data}/diun/diun.env
         required: false
     environment:
       - TZ=${TZ:-America/Chicago}
@@ -793,7 +793,7 @@ services:
       - DIUN_PROVIDERS_DOCKER_ENDPOINT=tcp://docker-socket-proxy:2375
       - DIUN_PROVIDERS_DOCKER_WATCHBYDEFAULT=true
     volumes:
-      - ./data/diun:/data
+      - ${DATA_PATH:-./data}/diun:/data
     depends_on:
       - docker-socket-proxy
     networks:
@@ -866,7 +866,7 @@ services:
     environment:
       - TZ=${TZ:-America/Chicago}
     volumes:
-      - ./data/immich/model-cache:/cache
+      - ${DATA_PATH:-./data}/immich/model-cache:/cache
     networks:
       - smarthome
 
@@ -901,7 +901,7 @@ services:
       - POSTGRES_PASSWORD=${IMMICH_DB_PASSWORD:-changeme-immich-db}
       - POSTGRES_INITDB_ARGS=--data-checksums
     volumes:
-      - ./data/immich/postgres:/var/lib/postgresql/data
+      - ${DATA_PATH:-./data}/immich/postgres:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready --username=postgres --dbname=immich || exit 1"]
       interval: 15s
@@ -931,7 +931,7 @@ services:
       - DOMAIN=https://vault.${LOCAL_DOMAIN:-home.lan}
       - SIGNUPS_ALLOWED=${VAULTWARDEN_SIGNUPS:-true} # Set false in .env after creating family accounts
     volumes:
-      - ./data/vaultwarden:/data
+      - ${DATA_PATH:-./data}/vaultwarden:/data
     networks:
       - smarthome
     labels:
@@ -964,7 +964,7 @@ services:
       - DB_ENGINE=sqlite
       - BASE_URL=http://${HOST_IP:-127.0.0.1}:9925
     volumes:
-      - ./data/mealie:/app/data
+      - ${DATA_PATH:-./data}/mealie:/app/data
     networks:
       - smarthome
     labels:
@@ -991,7 +991,7 @@ services:
     security_opt:
       - no-new-privileges:true
     volumes:
-      - ./data/paperless/redis:/data
+      - ${DATA_PATH:-./data}/paperless/redis:/data
     networks:
       - smarthome
 
@@ -1015,10 +1015,10 @@ services:
       - PAPERLESS_URL=http://${HOST_IP:-127.0.0.1}:8010
       - PAPERLESS_OCR_LANGUAGE=${PAPERLESS_OCR_LANGUAGE:-eng}
     volumes:
-      - ./data/paperless/data:/usr/src/paperless/data
-      - ./data/paperless/media:/usr/src/paperless/media
-      - ./data/paperless/export:/usr/src/paperless/export
-      - ./data/paperless/consume:/usr/src/paperless/consume
+      - ${DATA_PATH:-./data}/paperless/data:/usr/src/paperless/data
+      - ${DATA_PATH:-./data}/paperless/media:/usr/src/paperless/media
+      - ${DATA_PATH:-./data}/paperless/export:/usr/src/paperless/export
+      - ${DATA_PATH:-./data}/paperless/consume:/usr/src/paperless/consume
     depends_on:
       - paperless-redis
     networks:
@@ -1049,9 +1049,9 @@ services:
     ports:
       - "127.0.0.1:1883:1883" # Loopback-only for host-mode HA; bridge apps use mosquitto:1883
     volumes:
-      - ./data/mosquitto/config:/mosquitto/config
-      - ./data/mosquitto/data:/mosquitto/data
-      - ./data/mosquitto/log:/mosquitto/log
+      - ${DATA_PATH:-./data}/mosquitto/config:/mosquitto/config
+      - ${DATA_PATH:-./data}/mosquitto/data:/mosquitto/data
+      - ${DATA_PATH:-./data}/mosquitto/log:/mosquitto/log
     networks:
       - smarthome
 
@@ -1075,7 +1075,7 @@ services:
       - ZIGBEE2MQTT_CONFIG_SERIAL_PORT=${ZIGBEE_SERIAL_PORT:-/dev/ttyACM0}
       - ZIGBEE2MQTT_CONFIG_FRONTEND_AUTH_TOKEN=${ZIGBEE_AUTH_TOKEN:-}
     volumes:
-      - ./data/zigbee2mqtt:/app/data
+      - ${DATA_PATH:-./data}/zigbee2mqtt:/app/data
       # USB coordinator passthrough is handled automatically by docker-compose.zigbee-usb.yml
       # when a Linux /dev/... path is configured in setup.py / setup_web.py.
     depends_on:
@@ -1116,8 +1116,8 @@ services:
     environment:
       - TZ=${TZ:-America/Chicago}
     volumes:
-      - ./data/frigate/config:/config
-      - ./data/frigate/media:/media/frigate
+      - ${DATA_PATH:-./data}/frigate/config:/config
+      - ${DATA_PATH:-./data}/frigate/media:/media/frigate
       - type: tmpfs
         target: /tmp/cache
         tmpfs:
@@ -1161,7 +1161,7 @@ services:
       - TZ=${TZ:-America/Chicago}
       - SCRYPTED_DOCKER_AVAHI=true
     volumes:
-      - ./data/scrypted:/server/volume
+      - ${DATA_PATH:-./data}/scrypted:/server/volume
     networks:
       - smarthome
     labels:
@@ -1191,8 +1191,8 @@ services:
     environment:
       - TZ=${TZ:-America/Chicago}
     volumes:
-      - ./data/audiobookshelf/config:/config
-      - ./data/audiobookshelf/metadata:/metadata
+      - ${DATA_PATH:-./data}/audiobookshelf/config:/config
+      - ${DATA_PATH:-./data}/audiobookshelf/metadata:/metadata
       - ${MEDIA_PATH:-./media}/audiobooks:/audiobooks
       - ${MEDIA_PATH:-./media}/podcasts:/podcasts
     networks:
@@ -1226,7 +1226,7 @@ services:
       - TZ=${TZ:-America/Chicago}
       - LOG_LEVEL=info
     volumes:
-      - ./data/jellyseerr:/app/config
+      - ${DATA_PATH:-./data}/jellyseerr:/app/config
     networks:
       - smarthome
     labels:

@@ -632,6 +632,7 @@
             <li><strong>Every app is opt-in:</strong> All 24 apps (28 containers) use Docker Compose <code>profiles:</code>; shared helpers (<code>docker-socket-proxy</code>, <code>mosquitto</code>) auto-start only when a selected app needs them.</li>
             <li><strong><code>AUTH_MODE=simple</code> (Internal-Only):</strong> Disables optional logins on Paperless-ngx (<code>PAPERLESS_AUTO_LOGIN_USERNAME</code>), Stirling-PDF, FileBrowser (<code>FB_NOAUTH=true</code>), Dozzle, Zigbee2MQTT, and Frigate (<code>:5000</code>), while keeping zero-friction container hardening active underneath.</li>
             <li><strong><code>AUTH_MODE=hardened</code>:</strong> Enforces logins/tokens everywhere (bcrypt Dozzle <code>users.yml</code>, Zigbee2MQTT token, Paperless/Stirling/FileBrowser auth, Frigate HTTPS <code>:8971</code>).</li>
+            <li><strong>Frictionless Installer Ergonomics:</strong> Supports one optional <strong>Universal Local Login</strong> (<code>USE_SHARED_LOGIN=true</code> propagates <code>ADMIN_EMAIL</code>/<code>ADMIN_USER</code>/<code>ADMIN_PASSWORD</code> across Pi-hole, NPM, Paperless &amp; Dozzle), a single <strong>Base Install Folder</strong> (<code>INSTALL_DIR</code> + Web UI folder picker), collapsible Advanced settings, live non-running TCP port-conflict detection, and 1-click cheat-sheet export (<code>--summary</code>).</li>
           </ul>
         </article>
       </div>
@@ -715,7 +716,7 @@ sudo ufw enable</code></pre>
     <section id="directories">
       <div class="sec-head">
         <h2>4. Directory Layout, Volumes &amp; File Permissions</h2>
-        <p>Every host path, required POSIX mode, Git tracking status, and backup behavior.</p>
+        <p>Every host path, required POSIX mode, Git tracking status, and backup behavior. All container data paths below live under <code>${DATA_PATH}</code> (defaults to <code>./data</code> inside the repo folder, or any custom folder/drive chosen in the Web Setup UI's <strong>Browse&hellip;</strong> picker or CLI wizard — starter configs are auto-seeded without overwriting).</p>
       </div>
       <div class="table-wrap">
         <table>
@@ -730,6 +731,13 @@ sudo ufw enable</code></pre>
           </thead>
           <tbody>
             <tr>
+              <td><code>${DATA_PATH}</code> (default <code>./data</code>)</td>
+              <td>Host user R/W (secrets <code>0600</code>)</td>
+              <td><span class="badge b-amber">Starter YAMLs only</span></td>
+              <td><span class="badge b-green">Yes</span></td>
+              <td><strong>Install / Docker Data Folder:</strong> All 24 apps mount their configs, databases, and keys here. Configurable via <code>DATA_PATH</code> (with built-in folder browser in <code>setup_web.py</code>); repo starter configs are auto-copied on first run without overwriting.</td>
+            </tr>
+            <tr>
               <td><code>.env</code></td>
               <td><code>0600</code> (owner R/W only)</td>
               <td><span class="badge b-rose">Gitignored</span></td>
@@ -741,7 +749,7 @@ sudo ufw enable</code></pre>
               <td>Dir <code>0700</code> / File <code>0600</code></td>
               <td><span class="badge b-rose">Gitignored</span></td>
               <td><span class="badge b-amber">Output dir</span></td>
-              <td><strong>High sensitivity:</strong> Timestamped snapshots containing <code>.env</code>, compose files, and <code>./data/</code> (excluding <code>data/jellyfin/cache</code>). Store offline/encrypted.</td>
+              <td><strong>High sensitivity:</strong> Timestamped snapshots containing <code>.env</code>, compose files, and <code>${DATA_PATH}</code> (excluding <code>jellyfin/cache</code>). Store offline/encrypted.</td>
             </tr>
             <tr>
               <td><code>data/dozzle/users.yml</code></td>
