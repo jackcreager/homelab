@@ -89,19 +89,43 @@ ensure_prereqs() {
   fi
 
   if [[ "${need_boot}" -eq 1 ]]; then
-    echo "==> Missing Python 3 or headless Docker Engine + Compose v2 — running linux/bootstrap.sh..."
+    echo "==> Missing Python 3, headless Docker Engine, or Docker Compose v2 — running linux/bootstrap.sh..."
     bash "${SCRIPT_DIR}/bootstrap.sh"
   fi
 
-  if ! docker info >/dev/null 2>&1 && command -v systemctl >/dev/null 2>&1; then
-    echo "==> Starting Docker Engine service..."
-    sudo systemctl start docker >/dev/null 2>&1 || true
+  if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files docker.service >/dev/null 2>&1 && systemctl list-unit-files docker.service | grep -q docker.service; then
+    if ! systemctl is-active --quiet docker.service; then
+      echo "==> Starting Docker Engine systemd service..."
+      sudo systemctl enable --now docker.socket docker.service
+    fi
+    if systemctl is-active --quiet snap.docker.dockerd.service 2>/dev/null; then
+      echo "==> [WARN] Both Snap Docker and APT docker.service are running simultaneously and conflict on /var/run/docker.sock!"
+      echo "           Fix: sudo snap stop docker && sudo snap remove docker && sudo systemctl restart docker"
+    fi
   fi
+
+  if ! docker info >/dev/null 2>&1; then
+    if command -v sg >/dev/null 2>&1 && id -nG "$USER" | grep -qw docker && sg docker -c "docker info >/dev/null 2>&1"; then
+      echo "==> Using newly added 'docker' group via sg for this session."
+    else
+      echo "==> [WARN] Docker daemon is not accessible yet for user '$USER'. Check: sudo systemctl status docker"
+    fi
+  fi
+}
+
+_shell_join() {
+  local out="" arg
+  for arg in "$@"; do
+    out+="$(printf '%q ' "$arg")"
+  done
+  printf '%s' "${out% }"
 }
 
 run_py() {
   if ! docker info >/dev/null 2>&1 && command -v sg >/dev/null 2>&1 && id -nG "$USER" | grep -qw docker; then
-    sg docker -c "python3 '${STACK_DIR}/setup.py' $*"
+    local cmd
+    cmd="$(_shell_join python3 "${STACK_DIR}/setup.py" "$@")"
+    sg docker -c "${cmd}"
   else
     python3 "${STACK_DIR}/setup.py" "$@"
   fi
@@ -109,7 +133,9 @@ run_py() {
 
 run_compose() {
   if ! docker info >/dev/null 2>&1 && command -v sg >/dev/null 2>&1 && id -nG "$USER" | grep -qw docker; then
-    sg docker -c "docker compose $*"
+    local cmd
+    cmd="$(_shell_join docker compose "$@")"
+    sg docker -c "${cmd}"
   else
     docker compose "$@"
   fi

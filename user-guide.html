@@ -2086,39 +2086,39 @@
           </div>
         </article>
 
-        <!-- 25. Jellyseerr (Optional) -->
-        <article class="app-card" data-category="media" data-optional="true" data-search="jellyseerr requests movies tv jellyfin 5055 optional profile">
+        <!-- 25. Seerr (ex-Jellyseerr) -->
+        <article class="app-card" data-category="media" data-optional="true" data-search="seerr jellyseerr requests movies tv jellyfin 5055 optional profile">
           <div class="app-top">
             <div class="app-title-wrap">
-              <div class="app-icon cat-media">JS</div>
+              <div class="app-icon cat-media">SR</div>
               <div>
-                <h3 class="app-name">Jellyseerr</h3>
-                <div class="app-image">fallenbagel/jellyseerr:latest</div>
+                <h3 class="app-name">Seerr <span style="font-size:0.78em;color:var(--text-muted);font-weight:500;">(ex-Jellyseerr)</span></h3>
+                <div class="app-image">ghcr.io/seerr-team/seerr:latest</div>
               </div>
             </div>
             <span class="cat-badge cat-media">Optional &bull; Media</span>
           </div>
           <p class="app-desc">
-            Netflix-style discovery &amp; request portal where family members can browse trending movies/shows and request new titles for Jellyfin with one click.
+            Netflix-style discovery &amp; request portal (official successor to Jellyseerr &amp; Overseerr) where family members browse trending movies/shows and request titles for Jellyfin with one click.
           </p>
           <div class="how-box">
-            <strong>Optional Profile: <code>jellyseerr</code> (~120 MB RAM)</strong>
-            OFF by default. Sign in with your Jellyfin account and point Jellyseerr internally to <code>http://jellyfin:8096</code> during first-boot setup.
+            <strong>Optional Profile: <code>seerr</code> (~120 MB RAM)</strong>
+            OFF by default. Sign in with your Jellyfin account and point Seerr internally to <code>http://jellyfin:8096</code> during first-boot setup.
           </div>
           <div class="meta-row">
             <span class="meta-chip">Port 5055</span>
-            <span class="meta-chip">Profile: jellyseerr</span>
-            <span class="meta-chip">Data: ./data/jellyseerr</span>
+            <span class="meta-chip">Profile: seerr</span>
+            <span class="meta-chip">Data: ./data/seerr</span>
           </div>
           <div class="source-bar">
             <span class="source-main">
               <span class="source-label">Source App</span>
-              <a class="source-name" href="https://github.com/fallenbagel/jellyseerr" target="_blank" rel="noopener">Jellyseerr &#8599;</a>
+              <a class="source-name" href="https://docs.seerr.dev/" target="_blank" rel="noopener">Seerr &#8599;</a>
             </span>
             <span class="source-links">
-              <a href="https://github.com/fallenbagel/jellyseerr" target="_blank" rel="noopener">GitHub</a>
+              <a href="https://github.com/seerr-team/seerr" target="_blank" rel="noopener">GitHub</a>
               <span aria-hidden="true">&middot;</span>
-              <a href="https://docs.jellyseerr.dev/" target="_blank" rel="noopener">Docs</a>
+              <a href="https://docs.seerr.dev/" target="_blank" rel="noopener">Docs</a>
             </span>
           </div>
           <div class="link-row">
@@ -2677,8 +2677,8 @@ rustdesk-hbbr : 21117</pre>
               <td>auto</td>
             </tr>
             <tr>
-              <td><strong>Jellyseerr</strong> <em>(opt)</em></td>
-              <td><code>jellyseerr</code></td>
+              <td><strong>Seerr</strong> <em>(ex-Jellyseerr)</em></td>
+              <td><code>seerr</code></td>
               <td><code>5055/tcp</code></td>
               <td><a data-url-tpl="http://{HOST_IP}:5055" target="_blank" rel="noopener"><span class="dyn-url" data-url-tpl="http://{HOST_IP}:5055"></span></a></td>
               <td><a data-url-tpl="http://requests.{DOMAIN}" target="_blank" rel="noopener">requests.<span class="dyn-domain">home.lan</span></a></td>

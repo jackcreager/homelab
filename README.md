@@ -96,7 +96,7 @@ Nothing is installed unless you choose it (**0 MB RAM** while disabled). Shared 
 | `audiobookshelf` | [**Audiobookshelf**](https://www.audiobookshelf.org) *(Audiobooks & podcasts)* | `http://<HOST_IP>:13378` | `http://books.home.lan` | Account required | ~80 MB |
 | `zigbee` | [**Mosquitto**](https://mosquitto.org) + [**Zigbee2MQTT**](https://www.zigbee2mqtt.io) | `http://<HOST_IP>:8099` (`127.0.0.1:1883`) | `http://zigbee.home.lan` | **No login** (token in hardened) | ~90 MB |
 | `mealie` | [**Mealie**](https://mealie.io) *(Self-hosted recipe manager)* | `http://<HOST_IP>:9925` | `http://recipes.home.lan` | Account required | ~120 MB |
-| `jellyseerr` | [**Jellyseerr**](https://github.com/fallenbagel/jellyseerr) *(Media requests)* | `http://<HOST_IP>:5055` | `http://requests.home.lan` | Uses Jellyfin login | ~120 MB |
+| `seerr` | [**Seerr**](https://docs.seerr.dev/) *(Media requests; successor to Jellyseerr)* | `http://<HOST_IP>:5055` | `http://requests.home.lan` | Uses Jellyfin login | ~120 MB |
 | `scrypted` | [**Scrypted**](https://www.scrypted.app) *(HomeKit Secure Video)* | `https://<HOST_IP>:10443` (`11080`) | `http://scrypted.home.lan` | Account required | ~150 MB |
 | `paperless` | [**Paperless-ngx**](https://docs.paperless-ngx.com) *(OCR document archive)* | `http://<HOST_IP>:8010` | `http://docs.home.lan` | **Auto-login** (no prompt) | ~400 MB |
 | `frigate` | [**Frigate NVR**](https://frigate.video) *(Local AI NVR + Mosquitto)* | `http://<HOST_IP>:5080` / `https://:8971` | `http://cameras.home.lan` | **No login on `:5080`** (`:8971` in hardened) | ~0.5–1.5 GB |
@@ -320,4 +320,4 @@ homelab/
 
 Issues, improvements, and pull requests are welcome! If you adapt this stack for different hardware or add a new optional profile, feel free to open a PR.
 
-Built on top of the incredible open-source self-hosting ecosystem — thank you to the maintainers of Home Assistant, Jellyfin, Pi-hole, Homepage, Nginx Proxy Manager, Tailscale, RustDesk, Portainer, Uptime Kuma, Beszel, Dozzle, FileBrowser, Stirling-PDF, Diun, Immich, Vaultwarden, Paperless-ngx, Frigate, Mealie, Audiobookshelf, Scrypted, Jellyseerr, and Zigbee2MQTT.
+Built on top of the incredible open-source self-hosting ecosystem — thank you to the maintainers of Home Assistant, Jellyfin, Pi-hole, Homepage, Nginx Proxy Manager, Tailscale, RustDesk, Portainer, Uptime Kuma, Beszel, Dozzle, FileBrowser, Stirling-PDF, Diun, Immich, Vaultwarden, Paperless-ngx, Frigate, Mealie, Audiobookshelf, Scrypted, Seerr, and Zigbee2MQTT.

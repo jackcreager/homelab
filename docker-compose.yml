@@ -8,7 +8,7 @@
 #
 # Available profiles (set via COMPOSE_PROFILES in .env or `python3 setup.py --apps`):
 #   Smart Home:      homeassistant, zigbee (+mosquitto), frigate (+mosquitto), scrypted
-#   Media:           jellyfin, iptv, immich (4 cont.), audiobookshelf, jellyseerr
+#   Media:           jellyfin, iptv, immich (4 cont.), audiobookshelf, seerr
 #   Tools & Files:   filebrowser, stirling-pdf, vaultwarden, mealie, paperless (2 cont.)
 #   Net & Remote:    pihole, npm, tailscale, rustdesk (hbbs+hbbr)
 #   Dashboard & Ops: homepage, portainer, uptime-kuma, beszel (hub+agent), dozzle, diun
@@ -1208,33 +1208,43 @@ services:
       - homepage.showStats=true
 
   # ---------------------------------------------------------------------------
-  # [Profile: jellyseerr] Jellyseerr — Family Movie & TV Request Portal for Jellyfin
+  # [Profile: seerr] Seerr (successor to Jellyseerr) — Family Movie & TV Request Portal
   #   Direct: http://<HOST_IP>:5055  |  Proxy: http://requests.<LOCAL_DOMAIN>
   #   Connect internally to Jellyfin at http://jellyfin:8096 during first-boot setup.
   # ---------------------------------------------------------------------------
-  jellyseerr:
-    profiles: ["jellyseerr"]
-    image: fallenbagel/jellyseerr:latest
-    container_name: jellyseerr
+  seerr:
+    profiles: ["seerr", "jellyseerr"]
+    image: ghcr.io/seerr-team/seerr:latest
+    container_name: seerr
+    init: true
     restart: unless-stopped
     logging: *default-logging
     security_opt:
       - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:5055/api/v1/settings/public || exit 1"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 20s
     ports:
       - "5055:5055"
     environment:
       - TZ=${TZ:-America/Chicago}
       - LOG_LEVEL=info
+      - PORT=5055
     volumes:
-      - ${DATA_PATH:-./data}/jellyseerr:/app/config
+      - ${DATA_PATH:-./data}/seerr:/app/config
     networks:
       - smarthome
     labels:
       - homepage.group=Media
-      - homepage.name=Jellyseerr
+      - homepage.name=Seerr
       - homepage.icon=jellyseerr.png
       - homepage.href=http://${HOST_IP:-127.0.0.1}:5055
       - homepage.description=Request movies & shows for Jellyfin
       - homepage.server=my-docker
-      - homepage.container=jellyseerr
+      - homepage.container=seerr
       - homepage.showStats=true

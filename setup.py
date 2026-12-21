@@ -186,7 +186,7 @@ APP_HOST_PORTS: dict[str, list[int]] = {
     "iptv": [8082],
     "immich": [2283],
     "audiobookshelf": [13378],
-    "jellyseerr": [5055],
+    "seerr": [5055],
     "filebrowser": [8085],
     "stirling-pdf": [8086],
     "vaultwarden": [8222],
@@ -220,7 +220,7 @@ APP_PRIMARY_CONTAINERS: dict[str, str] = {
     "iptv": "rebel-iptv",
     "immich": "immich-server",
     "audiobookshelf": "audiobookshelf",
-    "jellyseerr": "jellyseerr",
+    "seerr": "seerr",
     "filebrowser": "filebrowser",
     "stirling-pdf": "stirling-pdf",
     "vaultwarden": "vaultwarden",
@@ -569,6 +569,13 @@ def ensure_app_directories(values: dict[str, str], enabled_profiles: list[str], 
     if "paperless" in selected:
         _mk(data_dir / "paperless" / "consume", "Paperless consume inbox")
 
+    if "filebrowser" in selected:
+        _mk(data_dir / "filebrowser" / "database", "FileBrowser database folder")
+        _mk(data_dir / "filebrowser" / "config", "FileBrowser config folder")
+
+    if "seerr" in selected:
+        _mk(data_dir / "seerr", "Seerr config folder")
+
     return notes
 
 
@@ -690,17 +697,17 @@ APP_CATALOG = [
         "url": "https://www.audiobookshelf.org/",
     },
     {
-        "profile": "jellyseerr",
-        "name": "Jellyseerr",
+        "profile": "seerr",
+        "name": "Seerr (ex-Jellyseerr)",
         "category": "Media",
-        "desc": "Family movie & TV request portal for Jellyfin (~120 MB RAM)",
+        "desc": "Family movie & TV request portal for Jellyfin — official successor to Jellyseerr (~120 MB RAM)",
         "ram": "light",
         "ram_mb": 120,
         "containers": 1,
         "direct_url": "http://{host_ip}:5055",
-        "proxy": ("requests", "http", "jellyseerr", 5055),
+        "proxy": ("requests", "http", "seerr", 5055),
         "auth_simple": "Uses Jellyfin sign-in",
-        "url": "https://github.com/fallenbagel/jellyseerr",
+        "url": "https://docs.seerr.dev/",
     },
     # Tools & Files
     {
@@ -845,7 +852,7 @@ APP_CATALOG = [
         "containers": 1,
         "direct_url": "https://{host_ip}:9443",
         "proxy": ("portainer", "http", "portainer", 9000),
-        "auth_simple": "Admin login required (Docker root UI)",
+        "auth_simple": "Create admin on 1st visit (:9443 within 5 min)",
         "url": "https://www.portainer.io/",
     },
     {
@@ -1101,10 +1108,35 @@ def check_docker_daemon() -> tuple[bool, str]:
         )
         if res.returncode == 0:
             return True, "Docker daemon is running."
-        err = (res.stderr or "").strip().splitlines()
+        raw_err = (res.stderr or "").strip()
+        if "permission denied" in raw_err.lower() and "docker.sock" in raw_err.lower():
+            return (
+                False,
+                "Permission denied on /var/run/docker.sock — run `newgrp docker` (or log out & back in, or use `./linux/homelab.sh`).",
+            )
+        err = raw_err.splitlines()
         return False, err[-1] if err else "Docker daemon is not responding."
     except (OSError, subprocess.SubprocessError) as exc:
         return False, str(exc)
+
+
+def check_snap_docker_linux() -> str:
+    """Return a warning message if Ubuntu Snap Docker is installed (especially alongside APT Docker)."""
+    if platform.system() != "Linux":
+        return ""
+    has_snap = Path("/snap/bin/docker").exists()
+    has_apt = Path("/usr/bin/docker").exists()
+    if has_snap and has_apt:
+        return (
+            "Both Snap Docker (/snap/bin/docker) and APT Docker (/usr/bin/docker) are installed and can fight over "
+            "/var/run/docker.sock and ports. Fix: sudo snap stop docker && sudo snap remove docker && sudo systemctl restart docker"
+        )
+    if has_snap:
+        return (
+            "Ubuntu Snap Docker (/snap/bin/docker) detected — it can break bind mounts outside $HOME and lacks a default 'docker' group. "
+            "Recommended: sudo snap stop docker && sudo snap remove docker && bash linux/bootstrap.sh"
+        )
+    return ""
 
 
 def check_port_53_linux() -> bool:
@@ -1464,11 +1496,17 @@ def generate_password(length: int = 24) -> str:
     return "".join(secrets.choice(alphabet) for _ in range(length))
 
 
+LEGACY_PROFILE_ALIASES: dict[str, str] = {
+    "jellyseerr": "seerr",
+}
+
+
 def parse_profiles(raw: str) -> list[str]:
     valid = {app["profile"] for app in APP_CATALOG}
     ordered: list[str] = []
     for item in raw.split(","):
         p = item.strip().lower()
+        p = LEGACY_PROFILE_ALIASES.get(p, p)
         if p in valid and p not in ordered:
             ordered.append(p)
     return ordered
@@ -2152,7 +2190,7 @@ def run_wizard(configure_only: bool = False) -> int:
     if compose_cmd:
         print(f"  {green('[ok]')}   Docker Compose : {' '.join(compose_cmd)}")
     else:
-        print(f"  {yellow('[warn]')} Docker Compose : Not found (install Docker Desktop or docker-compose-plugin)")
+        print(f"  {yellow('[warn]')} Docker Compose : Not found — run `sudo apt-get install -y docker-compose-v2` (or `bash linux/bootstrap.sh`)")
 
     if daemon_ok:
         print(f"  {green('[ok]')}   Docker Daemon  : {daemon_msg}")
@@ -2161,7 +2199,11 @@ def run_wizard(configure_only: bool = False) -> int:
         if os_name in ("Darwin", "Windows"):
             print(dim("         Start Docker Desktop before launching the stack."))
         else:
-            print(dim("         Start Docker with: sudo systemctl start docker"))
+            print(dim("         Start Docker with: sudo systemctl enable --now docker.socket docker.service"))
+
+    snap_warn = check_snap_docker_linux()
+    if snap_warn:
+        print(f"  {yellow('[warn]')} Snap Docker    : {snap_warn}")
 
     if check_port_53_linux():
         print(f"  {yellow('[warn]')} Port 53        : systemd-resolved stub listener detected on Linux (only matters if installing Pi-hole).")
@@ -2214,7 +2256,11 @@ def run_wizard(configure_only: bool = False) -> int:
 
     detected_ip = detect_lan_ip()
     current_ip = existing.get("HOST_IP", "127.0.0.1")
-    suggested_ip = current_ip if (current_ip and current_ip != "127.0.0.1") else (detected_ip or "127.0.0.1")
+    if detected_ip and current_ip not in ("", "127.0.0.1", detected_ip):
+        print(yellow(f"  [warn] Saved HOST_IP in .env is {current_ip}, but this machine's active LAN IP is {detected_ip}."))
+        suggested_ip = detected_ip
+    else:
+        suggested_ip = current_ip if (current_ip and current_ip != "127.0.0.1") else (detected_ip or "127.0.0.1")
     ip_hint = (
         f"Detected LAN IP: {detected_ip}. Use your static LAN IP for home + Tailscale access, "
         "or 127.0.0.1 for local-only testing."
@@ -2564,8 +2610,12 @@ def run_wizard(configure_only: bool = False) -> int:
         print(yellow("  No apps selected — nothing to launch. Run `python3 setup.py --apps` anytime."))
         return 0
     if not compose_cmd or not daemon_ok:
-        print(yellow("  Docker is not ready right now — skipping container launch."))
-        print("  Once Docker is running, run `./linux/homelab.sh start`, `./macos/homelab.sh start`, `.\\windows\\homelab.ps1 start`, or `python3 setup.py`.")
+        print(yellow("  Docker is not ready right now — skipping container launch:"))
+        if not compose_cmd:
+            print(yellow("    - Missing `docker compose` v2 plugin. Fix on Ubuntu/Debian: sudo apt-get install -y docker-compose-v2 (or bash linux/bootstrap.sh)"))
+        if not daemon_ok:
+            print(yellow(f"    - Docker daemon: {daemon_msg}"))
+        print("  Once fixed, run `./linux/homelab.sh start`, `./macos/homelab.sh start`, `.\\windows\\homelab.ps1 start`, or `python3 setup.py`.")
         return 0
 
     if not prompt_yes_no(f"Pull images and start your {len(chosen_profiles)} selected app(s) now?", default=True):

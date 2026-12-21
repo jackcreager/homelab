@@ -90,6 +90,7 @@ def build_state() -> dict:
             "daemon_ok": daemon_ok,
             "daemon_msg": daemon_msg,
             "port53_warn": port53_warn,
+            "snap_docker_warn": setup.check_snap_docker_linux(),
             "detected_ip": detected_ip or "",
             "detected_cidr": detected_cidr or "",
             "detected_tz": detected_tz,
@@ -1316,8 +1317,24 @@ WEB_HTML = r"""<!DOCTYPE html>
           <div class="pf-val">${escHtml(s.detected_ip || "127.0.0.1")} ${s.detected_cidr ? "(" + escHtml(s.detected_cidr) + ")" : ""}</div>
         </div>
       `;
+      const warnMsgs = [];
+      if (s.snap_docker_warn) {
+        warnMsgs.push("<strong>Snap Docker Conflict:</strong> " + escHtml(s.snap_docker_warn));
+      }
+      if (!s.compose_cmd) {
+        warnMsgs.push("<strong>Missing Docker Compose v2:</strong> Run <code>bash linux/bootstrap.sh</code> (or <code>sudo apt-get install -y docker-compose-v2</code> on Ubuntu/Debian).");
+      }
+      if (!s.daemon_ok && s.daemon_msg) {
+        warnMsgs.push("<strong>Docker Daemon:</strong> " + escHtml(s.daemon_msg));
+      }
       if (s.port53_warn) {
-        showAlert("error", "<strong>Linux Port 53 Notice:</strong> <code>systemd-resolved</code> appears to be listening on port 53. If Pi-hole fails to start, disable <code>DNSStubListener=no</code> in <code>/etc/systemd/resolved.conf</code>.");
+        warnMsgs.push("<strong>Linux Port 53 Notice:</strong> <code>systemd-resolved</code> appears to be listening on port 53. If Pi-hole fails to start, disable <code>DNSStubListener=no</code> in <code>/etc/systemd/resolved.conf</code>.");
+      }
+      if (STATE.env.HOST_IP && s.detected_ip && STATE.env.HOST_IP !== "127.0.0.1" && STATE.env.HOST_IP !== s.detected_ip) {
+        warnMsgs.push(`<strong>IP Changed:</strong> Saved <code>HOST_IP</code> is <code>${escHtml(STATE.env.HOST_IP)}</code>, but this machine's active LAN IP is <code>${escHtml(s.detected_ip)}</code>. Click <strong>${escHtml(s.detected_ip)}</strong> below to update.`);
+      }
+      if (warnMsgs.length) {
+        showAlert("error", warnMsgs.join("<br>"));
       }
       if (s.detected_ip) {
         const btn = document.getElementById("useLanBtn");

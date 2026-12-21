@@ -972,7 +972,7 @@ python3 setup.py --connect-only</code></pre>
       { host: "0.0.0.0:8010/tcp", container: "8000", svc: "paperless", scope: "LAN / Tailscale", scopeClass: "b-blue", auth: "Simple: Auto-login | Hardened: Admin Account", notes: "PAPERLESS_AUTO_LOGIN_USERNAME=admin in simple mode; Valkey stays internal." },
       { host: "0.0.0.0:10443, 11080/tcp", container: "10443, 11080", svc: "scrypted (optional)", scope: "LAN / Tailscale", scopeClass: "b-blue", auth: "Admin Account", notes: "HomeKit/Google camera bridge; optional host mode on Linux for HomeKit mDNS." },
       { host: "0.0.0.0:13378/tcp", container: "80", svc: "audiobookshelf (optional)", scope: "LAN / Tailscale", scopeClass: "b-blue", auth: "User Accounts", notes: "Audiobooks & podcasts server mounting MEDIA_PATH/audiobooks & podcasts." },
-      { host: "0.0.0.0:5055/tcp", container: "5055", svc: "jellyseerr (optional)", scope: "LAN / Tailscale", scopeClass: "b-blue", auth: "Jellyfin SSO", notes: "Media request portal authenticating directly against http://jellyfin:8096." },
+      { host: "0.0.0.0:5055/tcp", container: "5055", svc: "seerr (ex-jellyseerr)", scope: "LAN / Tailscale", scopeClass: "b-blue", auth: "Jellyfin SSO", notes: "Official successor to Jellyseerr; authenticates directly against http://jellyfin:8096." },
     ];
 
     const APPS = [
@@ -1472,23 +1472,23 @@ python3 setup.py --connect-only</code></pre>
         docs: "https://www.audiobookshelf.org/docs/"
       },
       {
-        name: "Jellyseerr",
-        container: "jellyseerr",
-        image: "fallenbagel/jellyseerr:latest",
+        name: "Seerr (ex-Jellyseerr)",
+        container: "seerr",
+        image: "ghcr.io/seerr-team/seerr:latest",
         tier: "optional",
-        profile: "jellyseerr",
+        profile: "seerr",
         cats: ["optional", "media"],
         network: "smarthome bridge",
         ports: "0.0.0.0:5055 -> 5055",
-        proxy: "http://requests.<LOCAL_DOMAIN> -> http://jellyseerr:5055",
-        volumes: ["./data/jellyseerr -> /app/config"],
-        env: "TZ, LOG_LEVEL=info",
-        security: "security_opt: no-new-privileges:true | Authenticates via Jellyfin user accounts",
-        notes: "Family media request portal (~120 MB RAM). Point Jellyseerr internally to http://jellyfin:8096 during first-boot wizard.",
-        sourceName: "Jellyseerr",
-        site: "https://github.com/fallenbagel/jellyseerr",
-        repo: "https://github.com/fallenbagel/jellyseerr",
-        docs: "https://docs.jellyseerr.dev/"
+        proxy: "http://requests.<LOCAL_DOMAIN> -> http://seerr:5055",
+        volumes: ["${DATA_PATH}/seerr -> /app/config (pre-created UID 1000)"],
+        env: "TZ, LOG_LEVEL=info, PORT=5055",
+        security: "init: true | cap_drop: [ALL] | security_opt: no-new-privileges:true | Non-root node (UID 1000) | Jellyfin SSO",
+        notes: "Official successor to Jellyseerr & Overseerr (~120 MB RAM). Point Seerr internally to http://jellyfin:8096 during first-boot wizard.",
+        sourceName: "Seerr",
+        site: "https://docs.seerr.dev/",
+        repo: "https://github.com/seerr-team/seerr",
+        docs: "https://docs.seerr.dev/"
       }
     ];
 
